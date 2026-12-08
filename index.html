@@ -1,0 +1,280 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#FAF8F3">
+<title>Mon essentiel</title>
+
+<style>
+:root {
+    --ivoire: #FAF8F3;
+    --beige: #E8DED0;
+    --taupe: #B4A293;
+    --brun: #65564A;
+
+    --maison: #F5DFA1;
+    --sodelange: #C5DBEF;
+    --coachings: #DCC9EB;
+    --administratif: #F0D1B7;
+    --famille: #F0CCD5;
+    --pour-moi: #D3E3CE;
+    --rdv: #EAA5A5;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--ivoire);
+    color: var(--brun);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+header {
+    text-align: center;
+    padding: 28px 15px 20px;
+}
+
+header h1 {
+    font-family: Georgia, serif;
+    font-style: italic;
+    font-weight: normal;
+    font-size: 38px;
+    margin: 0;
+}
+
+header p {
+    font-size: 13px;
+    letter-spacing: 1.5px;
+    color: #89796B;
+    margin-top: 8px;
+}
+
+nav {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px;
+    border-top: 1px solid var(--beige);
+    border-bottom: 1px solid var(--beige);
+}
+
+nav button {
+    background: transparent;
+    border: none;
+    color: var(--brun);
+    border-radius: 12px;
+    padding: 12px 18px;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+nav button:hover {
+    background: #F0EAE2;
+}
+
+nav button.active {
+    background: var(--beige);
+    font-weight: 600;
+}
+
+main {
+    max-width: 1500px;
+    margin: auto;
+    padding: 25px;
+}
+
+.page {
+    display: none;
+}
+
+.page.active {
+    display: block;
+}
+
+h2 {
+    font-family: Georgia, serif;
+    font-weight: normal;
+    font-size: 28px;
+}
+
+.date {
+    color: #89796B;
+    font-size: 14px;
+    text-transform: capitalize;
+}
+
+.semaine {
+    background: var(--beige);
+    border-radius: 10px;
+    padding: 14px;
+    margin: 20px 0;
+    text-align: center;
+}
+
+.panel {
+    background: white;
+    border: 1px solid var(--beige);
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 18px;
+}
+
+.panel h3 {
+    font-weight: 500;
+    margin-top: 0;
+}
+
+.placeholder {
+    color: #89796B;
+    font-size: 14px;
+}
+
+@media (max-width: 600px) {
+    header {
+        padding: 20px 10px 12px;
+    }
+
+    header h1 {
+        font-size: 32px;
+    }
+
+    nav {
+        gap: 4px;
+        padding: 8px;
+    }
+
+    nav button {
+        flex: 1 1 30%;
+        padding: 10px 6px;
+        font-size: 13px;
+    }
+
+    main {
+        padding: 16px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>Mon essentiel</h1>
+    <p>Mon quotidien, à mon rythme</p>
+</header>
+
+<nav>
+    <button class="active" data-page="accueil">⌂ Accueil</button>
+    <button data-page="agenda">Agenda</button>
+    <button data-page="planning">Planning</button>
+    <button data-page="notes">Notes</button>
+    <button data-page="routines">Routines</button>
+    <button data-page="parametres">⚙ Paramètres</button>
+</nav>
+
+<main>
+
+<section id="accueil" class="page active">
+    <div class="date" id="date-jour"></div>
+    <h2>Bonjour Anne-Sophie</h2>
+
+    <div class="semaine">
+        Type de semaine à définir
+    </div>
+
+    <div class="panel">
+        <h3>Mes rendez-vous</h3>
+        <p class="placeholder">
+            Aucun rendez-vous affiché pour le moment.
+        </p>
+    </div>
+
+    <div class="panel">
+        <h3>Ma journée</h3>
+        <p class="placeholder">
+            Tes Post-it apparaîtront ici.
+        </p>
+    </div>
+</section>
+
+<section id="agenda" class="page">
+    <h2>Mon agenda</h2>
+    <div class="panel">
+        <p class="placeholder">
+            Mes rendez-vous et mes semaines à venir.
+        </p>
+    </div>
+</section>
+
+<section id="planning" class="page">
+    <h2>Mon planning</h2>
+    <div class="panel">
+        <p class="placeholder">
+            Mon organisation du lundi au dimanche.
+        </p>
+    </div>
+</section>
+
+<section id="notes" class="page">
+    <h2>Mes notes</h2>
+    <div class="panel">
+        <p class="placeholder">
+            Mes idées et mes actions à prévoir.
+        </p>
+    </div>
+</section>
+
+<section id="routines" class="page">
+    <h2>Mes routines</h2>
+    <div class="panel">
+        <p class="placeholder">
+            Mes tâches récurrentes.
+        </p>
+    </div>
+</section>
+
+<section id="parametres" class="page">
+    <h2>Mes paramètres</h2>
+    <div class="panel">
+        <p class="placeholder">
+            Mes activités, mes couleurs et mes sauvegardes.
+        </p>
+    </div>
+</section>
+
+</main>
+
+<script>
+const boutons = document.querySelectorAll("nav button");
+const pages = document.querySelectorAll(".page");
+
+boutons.forEach(bouton => {
+    bouton.addEventListener("click", () => {
+        boutons.forEach(b => b.classList.remove("active"));
+        pages.forEach(p => p.classList.remove("active"));
+
+        bouton.classList.add("active");
+
+        document.getElementById(
+            bouton.dataset.page
+        ).classList.add("active");
+    });
+});
+
+document.getElementById("date-jour").textContent =
+    new Date().toLocaleDateString("fr-FR", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric"
+    });
+</script>
+
+</body>
+</html>
