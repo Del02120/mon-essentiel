@@ -55,9 +55,7 @@ styleAccueil.textContent = `
 
     .liste-postit {
         display: grid;
-        grid-template-columns: repeat(
-            auto-fill, minmax(230px, 1fr)
-        );
+        grid-template-columns: 1fr;
         gap: 9px;
     }
 
