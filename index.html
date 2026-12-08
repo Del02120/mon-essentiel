@@ -27,6 +27,10 @@
     box-sizing: border-box;
 }
 
+[hidden] {
+    display: none !important;
+}
+
 body {
     margin: 0;
     background: var(--ivoire);
@@ -135,6 +139,129 @@ h2 {
     font-size: 14px;
 }
 
+/* ECRAN DE CONNEXION */
+
+.connexion-conteneur {
+    max-width: 440px;
+    margin: 35px auto;
+    padding: 15px;
+}
+
+.connexion-carte {
+    background: white;
+    border: 1px solid var(--beige);
+    border-radius: 20px;
+    padding: 30px;
+}
+
+.connexion-carte h2 {
+    text-align: center;
+    font-size: 25px;
+    margin: 10px 0;
+}
+
+.connexion-intro {
+    text-align: center;
+    color: #89796B;
+    font-size: 14px;
+    line-height: 1.6;
+    margin-bottom: 28px;
+}
+
+.cadenas {
+    text-align: center;
+    font-size: 30px;
+}
+
+label {
+    display: block;
+    font-size: 14px;
+    margin-bottom: 8px;
+}
+
+input {
+    width: 100%;
+    padding: 13px;
+    border: 1px solid var(--beige);
+    border-radius: 9px;
+    background: var(--ivoire);
+    color: var(--brun);
+    font-size: 16px;
+    margin-bottom: 20px;
+}
+
+input:focus {
+    outline: 2px solid var(--taupe);
+}
+
+.champ-mot-de-passe {
+    position: relative;
+}
+
+.champ-mot-de-passe input {
+    padding-right: 85px;
+}
+
+#voir-mot-de-passe {
+    position: absolute;
+    top: 13px;
+    right: 10px;
+    background: transparent;
+    border: none;
+    color: var(--brun);
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.bouton-principal {
+    width: 100%;
+    border: none;
+    background: var(--brun);
+    color: white;
+    padding: 14px;
+    border-radius: 10px;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.bouton-principal:hover {
+    background: #79695D;
+}
+
+.bouton-principal:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+#message-connexion {
+    color: #A44747;
+    font-size: 13px;
+    text-align: center;
+    line-height: 1.5;
+}
+
+.espace-personnel {
+    text-align: center;
+    color: #89796B;
+    font-size: 12px;
+    margin-top: 20px;
+}
+
+#bouton-deconnexion {
+    background: var(--beige);
+    color: var(--brun);
+    border: none;
+    border-radius: 10px;
+    padding: 12px 20px;
+    cursor: pointer;
+}
+
+#chargement {
+    text-align: center;
+    color: #89796B;
+    padding: 30px;
+}
+
 @media (max-width: 600px) {
     header {
         padding: 20px 10px 12px;
@@ -158,6 +285,14 @@ h2 {
     main {
         padding: 16px;
     }
+
+    .connexion-conteneur {
+        margin: 20px auto;
+    }
+
+    .connexion-carte {
+        padding: 25px;
+    }
 }
 </style>
 </head>
@@ -168,6 +303,85 @@ h2 {
     <h1>Mon essentiel</h1>
     <p>Mon quotidien, à mon rythme</p>
 </header>
+
+<div id="chargement" role="status">
+    Ouverture de mon espace...
+</div>
+
+<!-- ECRAN DE CONNEXION -->
+
+<section id="espace-connexion" hidden>
+
+    <div class="connexion-conteneur">
+
+        <div class="connexion-carte">
+
+            <div class="cadenas">🔒</div>
+
+            <h2>Bienvenue dans mon espace</h2>
+
+            <p class="connexion-intro">
+                Connectez-vous pour retrouver votre quotidien.
+            </p>
+
+            <form id="formulaire-connexion">
+
+                <label for="email">Adresse e-mail</label>
+
+                <input
+                    type="email"
+                    id="email"
+                    placeholder="Votre adresse e-mail"
+                    autocomplete="username"
+                    required
+                >
+
+                <label for="mot-de-passe">Mot de passe</label>
+
+                <div class="champ-mot-de-passe">
+
+                    <input
+                        type="password"
+                        id="mot-de-passe"
+                        placeholder="Votre mot de passe"
+                        autocomplete="current-password"
+                        required
+                    >
+
+                    <button
+                        type="button"
+                        id="voir-mot-de-passe"
+                    >
+                        Afficher
+                    </button>
+
+                </div>
+
+                <button
+                    type="submit"
+                    id="bouton-connexion"
+                    class="bouton-principal"
+                >
+                    Me connecter
+                </button>
+
+                <p id="message-connexion" role="alert"></p>
+
+            </form>
+
+        </div>
+
+        <p class="espace-personnel">
+            Mon espace personnel
+        </p>
+
+    </div>
+
+</section>
+
+<!-- APPLICATION PRINCIPALE -->
+
+<div id="espace-application" hidden>
 
 <nav>
     <button class="active" data-page="accueil">⌂ Accueil</button>
@@ -181,8 +395,10 @@ h2 {
 <main>
 
 <section id="accueil" class="page active">
+
     <div class="date" id="date-jour"></div>
-    <h2>Bonjour Anne-Sophie</h2>
+
+    <h2>Bonjour et bienvenue</h2>
 
     <div class="semaine">
         Type de semaine à définir
@@ -201,6 +417,7 @@ h2 {
             Tes Post-it apparaîtront ici.
         </p>
     </div>
+
 </section>
 
 <section id="agenda" class="page">
@@ -240,15 +457,32 @@ h2 {
 </section>
 
 <section id="parametres" class="page">
+
     <h2>Mes paramètres</h2>
+
     <div class="panel">
+        <h3>Personnalisation</h3>
         <p class="placeholder">
             Mes activités, mes couleurs et mes sauvegardes.
         </p>
     </div>
+
+    <div class="panel">
+        <h3>Mon compte</h3>
+        <p class="placeholder">
+            Gérer ma connexion personnelle.
+        </p>
+
+        <button id="bouton-deconnexion">
+            Me déconnecter
+        </button>
+    </div>
+
 </section>
 
 </main>
+
+</div>
 
 <script>
 const boutons = document.querySelectorAll("nav button");
@@ -274,7 +508,44 @@ document.getElementById("date-jour").textContent =
         month: "long",
         year: "numeric"
     });
+
+// Masquer le chargement dès que la session est vérifiée
+const observateur = new MutationObserver(() => {
+    const connexionVisible =
+        !document.getElementById("espace-connexion").hidden;
+
+    const applicationVisible =
+        !document.getElementById("espace-application").hidden;
+
+    if (connexionVisible || applicationVisible) {
+        document.getElementById("chargement").hidden = true;
+    }
+});
+
+observateur.observe(
+    document.getElementById("espace-connexion"),
+    { attributes: true, attributeFilter: ["hidden"] }
+);
+
+observateur.observe(
+    document.getElementById("espace-application"),
+    { attributes: true, attributeFilter: ["hidden"] }
+);
+
+function erreurChargement() {
+    document.getElementById("chargement").textContent =
+        "Impossible de charger la connexion. Actualisez la page.";
+}
 </script>
+
+<script
+    src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"
+    onerror="erreurChargement()">
+</script>
+
+<script src="supabase.js" onerror="erreurChargement()"></script>
+
+<script src="auth.js" onerror="erreurChargement()"></script>
 
 </body>
 </html>
