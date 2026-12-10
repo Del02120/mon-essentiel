@@ -1183,7 +1183,7 @@ formulaireRdv.addEventListener("submit", async event => {
 
             document.getElementById("message-agenda")
                 .textContent =
-                    "Série enregistrée. Son affichage sera activé à la prochaine étape.";
+                    "Série de rendez-vous enregistrée.";
         }
 
     } catch (error) {
