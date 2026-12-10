@@ -344,7 +344,7 @@ function ouvrirRestauration() {
 
 function fermerRestauration() {
 
-    if (lectureRestaurationEnCours) return;
+    if (lectureRestaurationEnCours || restaurationEnCours || sauvegardeSecuriteEnCours) return;
 
     fichierRestaurationValide = null;
 
@@ -359,7 +359,7 @@ function fermerRestauration() {
 
 async function verifierFichierRestauration() {
 
-    if (lectureRestaurationEnCours) return;
+    if (lectureRestaurationEnCours || restaurationEnCours || sauvegardeSecuriteEnCours) return;
 
     fichierRestaurationValide = null;
 
@@ -652,6 +652,9 @@ db.auth.onAuthStateChange((event, session) => {
 // ==================================================
 
 let sauvegardeSecuritePrete = false;
+let donneesSecuriteRestauration = null;
+let compteSecuriteRestauration = null;
+let restaurationEnCours = false;
 let sauvegardeSecuriteEnCours = false;
 
 const panneauSecuriteRestauration =
@@ -760,6 +763,8 @@ const confirmationsRestauration =
 function reinitialiserSecuriteRestauration() {
 
     sauvegardeSecuritePrete = false;
+    donneesSecuriteRestauration = null;
+    compteSecuriteRestauration = null;
 
     messageSauvegardeSecurite.textContent = "";
 
@@ -791,7 +796,8 @@ function actualiserValidationRestauration() {
         sauvegardeSecuritePrete &&
         confirmationsValidees &&
         !sauvegardeSecuriteEnCours &&
-        !lectureRestaurationEnCours
+        !lectureRestaurationEnCours &&
+        !restaurationEnCours
     );
 
 }
@@ -904,6 +910,8 @@ async function creerSauvegardeSecurite() {
             URL.revokeObjectURL(url);
         }, 60000);
 
+        donneesSecuriteRestauration = data;
+        compteSecuriteRestauration = session.user.id;
         sauvegardeSecuritePrete = true;
 
         confirmationsRestauration.forEach(
@@ -1021,19 +1029,68 @@ db.auth.onAuthStateChange((event, session) => {
 });
 
 
-// BOUTON RESTAURER — TEST UNIQUEMENT
+// RESTAURATION REELLE — COMPTE DE TEST UNIQUEMENT
 
-boutonValiderRestauration.addEventListener(
-    "click",
-    () => {
+const generationDisponibleAvantRestauration = generationRoutinesDisponible;
+generationRoutinesDisponible = function() {
+    return fenetreRestauration.hidden &&
+        !restaurationEnCours &&
+        generationDisponibleAvantRestauration();
+};
 
-        if (boutonValiderRestauration.disabled) return;
+boutonValiderRestauration.addEventListener("click", async () => {
+    if (boutonValiderRestauration.disabled || restaurationEnCours ||
+        !fichierRestaurationValide || !donneesSecuriteRestauration ||
+        !sauvegardeSecuritePrete ||
+        !Array.from(confirmationsRestauration).every(c => c.checked)) return;
 
-        alert(
-            "Toutes les protections sont validées.\n\n" +
-            "La restauration réelle n'est pas encore activée.\n" +
-            "Aucune donnée n'a été modifiée."
-        );
-
+    const cible = fichierRestaurationValide;
+    const securite = donneesSecuriteRestauration;
+    const compte = compteSecuriteRestauration;
+    restaurationEnCours = true;
+    boutonValiderRestauration.disabled = true;
+    boutonAnnulerRestauration.disabled = true;
+    boutonSauvegardeSecurite.disabled = true;
+    champFichierRestauration.disabled = true;
+    confirmationsRestauration.forEach(c => c.disabled = true);
+    let appelLance = false;
+    let rechargement = false;
+    try {
+        const session = await sessionActive();
+        if (!session || session.user.id !== compte || fenetreRestauration.hidden ||
+            fichierRestaurationValide !== cible || donneesSecuriteRestauration !== securite) {
+            throw new Error("La session a changé. Recommence la procédure.");
+        }
+        if (session.user.email !== "test-restauration@example.com") {
+            alert("Mode test : aucune restauration réelle sur ton compte personnel.");
+            return;
+        }
+        messageRestauration.style.color = "#89796B";
+        messageRestauration.textContent = "Restauration en cours…";
+        appelLance = true;
+        const { data, error } = await db.rpc("restaurer_mon_essentiel_securise", {
+            p_sauvegarde: cible,
+            p_sauvegarde_securite: securite,
+            p_confirmation: true
+        });
+        if (error) throw error;
+        if (!data || data.success !== true) throw new Error("Résultat non confirmé");
+        rechargement = true;
+        alert("Restauration réussie. Mon essentiel va se recharger.");
+        window.location.reload();
+    } catch (error) {
+        console.error(error);
+        messageRestauration.style.color = "#B65B5B";
+        messageRestauration.textContent = (appelLance ?
+            "Restauration non confirmée. Vérifie tes données avant de recommencer. " :
+            "Restauration non lancée. ") + (error.message || "Erreur inconnue");
+    } finally {
+        if (!rechargement) {
+            restaurationEnCours = false;
+            reinitialiserSecuriteRestauration();
+            boutonAnnulerRestauration.disabled = false;
+            boutonSauvegardeSecurite.disabled = false;
+            champFichierRestauration.disabled = false;
+        }
     }
-);
+});
