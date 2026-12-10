@@ -231,62 +231,200 @@ document.getElementById("semaine-actuelle")
 
 // Charger les données depuis Supabase
 
+let derniereSignaturePlanning = null;
+let derniereSemaineAffichee = null;
+
 async function chargerPlanning() {
+
     const numero = ++numeroChargementPlanning;
 
     const lundi = lundiPlanning;
     const dimanche = ajouterJoursPlanning(lundi, 6);
 
-    const message = document.getElementById("message-planning");
+    const message = document.getElementById(
+        "message-planning"
+    );
 
-    document.getElementById("periode-planning").textContent =
-        formaterDatePlanning(lundi) + " – " +
-        formaterDatePlanning(dimanche);
+    const periode = document.getElementById(
+        "periode-planning"
+    );
 
-    document.getElementById("type-semaine-planning").textContent =
-        "Type de semaine à définir";
-
-    message.textContent = "";
-
-    afficherPlanning([], lundi);
+    const defilement = document.querySelector(
+        ".planning-defilement"
+    );
 
     try {
+
         const session = await sessionActive();
 
-        if (!session || numero !== numeroChargementPlanning) {
-            return;
+        if (
+            !session ||
+            numero !== numeroChargementPlanning
+        ) return;
+
+        const [resultatTaches, resultatSemaine] =
+            await Promise.all([
+
+                db.from("tasks")
+                    .select("*")
+                    .eq("user_id", session.user.id)
+                    .gte("task_date", lundi)
+                    .lte("task_date", dimanche)
+                    .order("position", { ascending: true })
+                    .order("created_at", { ascending: true })
+                    .order("id", { ascending: true }),
+
+                db.from("weeks")
+                    .select("*")
+                    .eq("user_id", session.user.id)
+                    .eq("week_start", lundi)
+                    .maybeSingle()
+            ]);
+
+        if (
+            numero !== numeroChargementPlanning ||
+            lundi !== lundiPlanning
+        ) return;
+
+        if (
+            typeof glisserPlanningActif !== "undefined" &&
+            glisserPlanningActif
+        ) return;
+
+        if (
+            typeof sauvegardeGlisserPlanning !== "undefined" &&
+            sauvegardeGlisserPlanning
+        ) return;
+
+        if (resultatTaches.error) {
+            throw resultatTaches.error;
         }
 
-        const [resultatTaches, resultatSemaine] = await Promise.all([
+        if (resultatSemaine.error) {
+            throw resultatSemaine.error;
+        }
 
-            db.from("tasks")
-                .select("*")
-                .eq("user_id", session.user.id)
-                .gte("task_date", lundi)
-                .lte("task_date", dimanche)
-                .order("position", { ascending: true })
-                .order("created_at", { ascending: true }),
+        const taches = resultatTaches.data || [];
 
-            db.from("weeks")
-                .select("*")
-                .eq("user_id", session.user.id)
-                .eq("week_start", lundi)
-                .maybeSingle()
-        ]);
+        const semaine = resultatSemaine.data;
 
-        if (numero !== numeroChargementPlanning) return;
+        const signature = JSON.stringify({
 
-        if (resultatTaches.error) throw resultatTaches.error;
-        if (resultatSemaine.error) throw resultatSemaine.error;
+            utilisateur: session.user.id,
 
-        document.getElementById("type-semaine-planning").textContent =
-            resultatSemaine.data?.week_type ||
-            "Type de semaine à définir";
+            lundi: lundi,
 
-        afficherPlanning(resultatTaches.data || [], lundi);
+            aujourdHui: dateLocale(),
+
+            taches: taches
+
+        });
+
+        const nouvellePeriode =
+            formaterDatePlanning(lundi) + " – " +
+            formaterDatePlanning(dimanche);
+
+        if (periode.textContent !== nouvellePeriode) {
+
+            periode.textContent = nouvellePeriode;
+        }
+
+        // Reconstruire uniquement si nécessaire
+
+        if (
+            signature !== derniereSignaturePlanning ||
+            !document.getElementById("grille-planning")
+                .children.length
+        ) {
+
+            const positionHorizontale =
+                defilement.scrollLeft;
+
+            const positionVerticale =
+                window.scrollY;
+
+            const memeSemaine =
+                derniereSemaineAffichee === lundi;
+
+            afficherPlanning(taches, lundi);
+
+            derniereSignaturePlanning = signature;
+
+            derniereSemaineAffichee = lundi;
+
+            if (memeSemaine) {
+
+                defilement.scrollLeft =
+                    positionHorizontale;
+
+                window.scrollTo(
+                    window.scrollX,
+                    positionVerticale
+                );
+
+            } else {
+
+                defilement.scrollLeft = 0;
+            }
+        }
+
+        // Actualiser le type de semaine
+
+        const bandeau = document.getElementById(
+            "type-semaine-planning"
+        );
+
+        if (
+            typeof afficherBandeauSemaine === "function"
+        ) {
+
+            const type =
+                semaine?.week_type || "À définir";
+
+            const precision =
+                semaine?.notes || "";
+
+            const titreActuel = bandeau.querySelector(
+                ".titre-type-semaine"
+            )?.textContent;
+
+            const precisionActuelle = bandeau.querySelector(
+                ".precision-type-semaine"
+            )?.textContent || "";
+
+            if (
+                titreActuel !== type ||
+                precisionActuelle !== precision
+            ) {
+
+                afficherBandeauSemaine(
+                    bandeau,
+                    semaine
+                );
+            }
+
+        } else {
+
+            const type =
+                semaine?.week_type ||
+                "Type de semaine à définir";
+
+            if (bandeau.textContent !== type) {
+
+                bandeau.textContent = type;
+            }
+        }
+
+        if (message.textContent) {
+
+            message.textContent = "";
+        }
 
     } catch (error) {
+
         if (numero !== numeroChargementPlanning) return;
+
+        console.error(error);
 
         message.textContent =
             "Impossible de charger le planning. Réessaie.";
