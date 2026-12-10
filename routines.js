@@ -448,3 +448,557 @@ function afficherRubriquesRoutines() {
 // Premier affichage
 
 afficherRubriquesRoutines();
+
+// FORMULAIRE DE CREATION DES ROUTINES
+
+
+const styleFormulaireRoutine =
+    document.createElement("style");
+
+styleFormulaireRoutine.textContent = `
+
+    .fenetre-routine {
+
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        background: rgba(52, 50, 49, 0.45);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 15px;
+        box-sizing: border-box;
+    }
+
+    .formulaire-routine {
+
+        background: #FAF8F3;
+        color: #65564A;
+        border-radius: 16px;
+        padding: 24px;
+        width: 100%;
+        max-width: 460px;
+        max-height: 90vh;
+        overflow-y: auto;
+        box-sizing: border-box;
+    }
+
+    .formulaire-routine h2 {
+
+        margin-top: 0;
+        margin-bottom: 24px;
+    }
+
+    .formulaire-routine input,
+    .formulaire-routine select,
+    .formulaire-routine textarea {
+
+        width: 100%;
+        box-sizing: border-box;
+        padding: 12px;
+        border: 1px solid #E8DED0;
+        border-radius: 8px;
+        background: white;
+        color: #65564A;
+        font-family: inherit;
+        font-size: 16px;
+        margin-bottom: 18px;
+    }
+
+    .couleur-routine {
+
+        height: 5px;
+        border-radius: 5px;
+        margin-top: -10px;
+        margin-bottom: 20px;
+    }
+
+    .jours-routine {
+
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 5px;
+        margin-bottom: 10px;
+    }
+
+    .jour-routine {
+
+        padding: 12px 0;
+        background: #E8DED0;
+        color: #65564A;
+        border: none;
+        border-radius: 7px;
+        font-size: 12px;
+        cursor: pointer;
+    }
+
+    .jour-routine.selectionne {
+
+        background: #65564A;
+        color: white;
+    }
+
+    .precision-routine {
+
+        color: #89796B;
+        font-size: 12px;
+        margin-bottom: 20px;
+    }
+
+    .actions-formulaire-routine {
+
+        display: flex;
+        gap: 10px;
+        margin-top: 20px;
+    }
+
+    .actions-formulaire-routine button {
+
+        flex: 1;
+        border: none;
+        border-radius: 8px;
+        padding: 13px;
+        font-family: inherit;
+        font-size: 14px;
+        cursor: pointer;
+    }
+
+    .annuler-routine {
+
+        background: #E8DED0;
+        color: #65564A;
+    }
+
+    .enregistrer-routine {
+
+        background: #65564A;
+        color: white;
+    }
+
+    .message-formulaire-routine {
+
+        color: #A65353;
+        font-size: 13px;
+    }
+
+`;
+
+document.head.appendChild(
+    styleFormulaireRoutine
+);
+
+
+// Créer la fenêtre
+
+const fenetreRoutine =
+    document.createElement("div");
+
+fenetreRoutine.className = "fenetre-routine";
+
+fenetreRoutine.hidden = true;
+
+fenetreRoutine.innerHTML = `
+
+    <form id="formulaire-routine"
+          class="formulaire-routine"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="titre-formulaire-routine">
+
+        <h2 id="titre-formulaire-routine">
+
+            Nouvelle routine
+
+        </h2>
+
+        <label for="routine-titre">
+
+            Nom de la routine
+
+        </label>
+
+        <input id="routine-titre"
+               type="text"
+               required
+               placeholder="Ex. Repassage">
+
+
+        <label for="routine-activite">
+
+            Activité
+
+        </label>
+
+        <select id="routine-activite">
+
+            ${activitesRoutines.map(activite => `
+
+                <option value="${activite.nom}">
+
+                    ${activite.nom}
+
+                </option>
+
+            `).join("")}
+
+        </select>
+
+        <div id="couleur-routine"
+             class="couleur-routine"></div>
+
+
+        <label for="routine-frequence">
+
+            Fréquence
+
+        </label>
+
+        <select id="routine-frequence">
+
+            <option value="daily">
+
+                Tous les jours
+
+            </option>
+
+            <option value="weekly" selected>
+
+                Chaque semaine
+
+            </option>
+
+            <option value="week_type">
+
+                Selon le type de semaine
+
+            </option>
+
+        </select>
+
+
+        <div id="bloc-type-routine" hidden>
+
+            <label for="routine-type-semaine">
+
+                Type de semaine
+
+            </label>
+
+            <select id="routine-type-semaine">
+
+                <option>Maison & réseaux</option>
+
+                <option>Tournage</option>
+
+                <option>
+                    Maison & préparation vidéo
+                </option>
+
+                <option>Congés</option>
+
+                <option>Autre</option>
+
+            </select>
+
+        </div>
+
+
+        <div id="bloc-jours-routine">
+
+            <label id="label-jours-routine">
+
+                Jours de la semaine
+
+            </label>
+
+            <div class="jours-routine">
+
+                ${["Lun", "Mar", "Mer", "Jeu",
+                   "Ven", "Sam", "Dim"].map(
+                    (jour, index) => `
+
+                    <button type="button"
+                            class="jour-routine"
+                            data-jour="${index + 1}"
+                            aria-pressed="false">
+
+                        ${jour}
+
+                    </button>
+
+                `).join("")}
+
+            </div>
+
+            <p id="precision-jours-routine"
+               class="precision-routine">
+
+                Sélectionne un ou plusieurs jours.
+
+            </p>
+
+        </div>
+
+
+        <label for="routine-heure">
+
+            Heure (facultative)
+
+        </label>
+
+        <input id="routine-heure"
+               type="time">
+
+
+        <label for="routine-notes">
+
+            Notes (facultatives)
+
+        </label>
+
+        <textarea id="routine-notes"
+                  rows="3"
+                  placeholder="Une précision si nécessaire…"
+        ></textarea>
+
+
+        <div id="message-formulaire-routine"
+             class="message-formulaire-routine"
+             aria-live="polite"></div>
+
+
+        <div class="actions-formulaire-routine">
+
+            <button type="button"
+                    id="annuler-routine"
+                    class="annuler-routine">
+
+                Annuler
+
+            </button>
+
+            <button type="submit"
+                    id="enregistrer-routine"
+                    class="enregistrer-routine">
+
+                Enregistrer
+
+            </button>
+
+        </div>
+
+    </form>
+
+`;
+
+document.body.appendChild(fenetreRoutine);
+
+
+// Les éléments du formulaire
+
+const formulaireRoutine =
+    document.getElementById("formulaire-routine");
+
+const frequenceRoutine =
+    document.getElementById("routine-frequence");
+
+const activiteRoutine =
+    document.getElementById("routine-activite");
+
+const joursRoutineSelectionnes = new Set();
+
+
+// Actualiser la couleur de l'activité
+
+function actualiserCouleurRoutine() {
+
+    const activite = activitesRoutines.find(
+
+        a => a.nom === activiteRoutine.value
+
+    );
+
+    document.getElementById(
+        "couleur-routine"
+    ).style.backgroundColor =
+        activite?.couleur || "#E8DED0";
+}
+
+
+// Actualiser les options de fréquence
+
+function actualiserOptionsRoutine() {
+
+    const frequence = frequenceRoutine.value;
+
+    document.getElementById(
+        "bloc-type-routine"
+    ).hidden = frequence !== "week_type";
+
+    document.getElementById(
+        "bloc-jours-routine"
+    ).hidden = frequence === "daily";
+
+
+    document.getElementById(
+        "label-jours-routine"
+    ).textContent = frequence === "week_type"
+
+        ? "Jours de la semaine (facultatif)"
+
+        : "Jours de la semaine";
+
+
+    document.getElementById(
+        "precision-jours-routine"
+    ).textContent = frequence === "week_type"
+
+        ? "Sans jour sélectionné, le Post-it sera placé dans la réserve de la semaine."
+
+        : "Sélectionne un ou plusieurs jours.";
+}
+
+
+// Sélectionner les jours
+
+function afficherJoursRoutine() {
+
+    formulaireRoutine.querySelectorAll(
+        ".jour-routine"
+    ).forEach(bouton => {
+
+        const jour = Number(bouton.dataset.jour);
+
+        const selectionne =
+            joursRoutineSelectionnes.has(jour);
+
+        bouton.classList.toggle(
+            "selectionne",
+            selectionne
+        );
+
+        bouton.setAttribute(
+            "aria-pressed",
+            String(selectionne)
+        );
+
+    });
+}
+
+
+formulaireRoutine.querySelectorAll(
+    ".jour-routine"
+).forEach(bouton => {
+
+    bouton.addEventListener("click", () => {
+
+        const jour = Number(bouton.dataset.jour);
+
+        if (joursRoutineSelectionnes.has(jour)) {
+
+            joursRoutineSelectionnes.delete(jour);
+
+        } else {
+
+            joursRoutineSelectionnes.add(jour);
+        }
+
+        afficherJoursRoutine();
+
+    });
+});
+
+
+// Réagir aux changements du formulaire
+
+activiteRoutine.addEventListener(
+    "change",
+    actualiserCouleurRoutine
+);
+
+frequenceRoutine.addEventListener(
+    "change",
+    actualiserOptionsRoutine
+);
+
+
+// Ouvrir le formulaire
+
+function ouvrirRoutine() {
+
+    formulaireRoutine.reset();
+
+    joursRoutineSelectionnes.clear();
+
+    document.getElementById(
+        "titre-formulaire-routine"
+    ).textContent = "Nouvelle routine";
+
+    document.getElementById(
+        "message-formulaire-routine"
+    ).textContent = "";
+
+    afficherJoursRoutine();
+
+    actualiserCouleurRoutine();
+
+    actualiserOptionsRoutine();
+
+    fenetreRoutine.hidden = false;
+
+    formulaireRoutine.scrollTop = 0;
+
+    document.getElementById(
+        "routine-titre"
+    ).focus();
+}
+
+
+// Fermer le formulaire
+
+function fermerRoutine() {
+
+    fenetreRoutine.hidden = true;
+
+    formulaireRoutine.reset();
+
+    joursRoutineSelectionnes.clear();
+}
+
+
+// Les boutons
+
+document.getElementById(
+    "ajouter-routine"
+).addEventListener("click", () => ouvrirRoutine());
+
+document.getElementById(
+    "annuler-routine"
+).addEventListener("click", () => fermerRoutine());
+
+
+// Enregistrement provisoire
+// La connexion à Supabase sera ajoutée ensuite
+
+formulaireRoutine.addEventListener(
+    "submit",
+    event => {
+
+        event.preventDefault();
+
+        document.getElementById(
+            "message-formulaire-routine"
+        ).textContent =
+            "Le formulaire est prêt. L'enregistrement sera activé à la prochaine étape.";
+
+    }
+);
+
+
+// Fermer en cas de déconnexion
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (!session) fermerRoutine();
+
+});
