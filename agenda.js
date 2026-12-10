@@ -1215,3 +1215,537 @@ db.auth.onAuthStateChange((event, session) => {
         formulaireRdv.reset();
     }
 });
+
+// MON ESSENTIEL
+// Affichage des rendez-vous récurrents
+
+let seriesAgenda = [];
+let exceptionsAgenda = [];
+
+// Calculer le nombre de jours entre deux dates
+
+function differenceJoursRdv(debut, fin) {
+
+    return Math.round(
+        (
+            Date.parse(fin + "T00:00:00Z") -
+            Date.parse(debut + "T00:00:00Z")
+        ) / 86400000
+    );
+}
+
+// Vérifier si une série se répète à une date donnée
+
+function serieActiveCeJour(serie, jour) {
+
+    if (jour < serie.start_date) return false;
+
+    if (
+        serie.end_date &&
+        jour > serie.end_date
+    ) return false;
+
+    const difference = differenceJoursRdv(
+        serie.start_date,
+        jour
+    );
+
+    switch (serie.frequency) {
+
+        case "daily":
+            return true;
+
+        case "weekly":
+            return difference % 7 === 0;
+
+        case "biweekly":
+            return difference % 14 === 0;
+
+        case "monthly": {
+
+            const debut = new Date(
+                serie.start_date + "T12:00:00"
+            );
+
+            const date = new Date(
+                jour + "T12:00:00"
+            );
+
+            const dernierJourDuMois = new Date(
+                date.getFullYear(),
+                date.getMonth() + 1,
+                0
+            ).getDate();
+
+            const jourAttendu = Math.min(
+                debut.getDate(),
+                dernierJourDuMois
+            );
+
+            return date.getDate() === jourAttendu;
+        }
+
+        default:
+            return false;
+    }
+}
+
+// Construire un rendez-vous à partir d'une série
+
+function construireOccurrenceRdv(
+    serie,
+    dateOriginale,
+    exception = null
+) {
+
+    return {
+
+        id: serie.id + "_" + dateOriginale,
+
+        series_id: serie.id,
+
+        original_date: dateOriginale,
+
+        appointment_date:
+            exception?.new_date || dateOriginale,
+
+        appointment_time:
+            exception
+                ? exception.new_time
+                : serie.appointment_time,
+
+        title:
+            exception?.title ?? serie.title,
+
+        category:
+            exception?.category ?? serie.category,
+
+        location:
+            exception?.location ?? serie.location,
+
+        notes:
+            exception?.notes ?? serie.notes,
+
+        frequency: serie.frequency,
+
+        recurring: true,
+
+        exception_id: exception?.id || null
+    };
+}
+
+// Générer les occurrences sur une période
+
+function genererOccurrencesRdv(
+    series,
+    exceptions,
+    premierJour,
+    dernierJour
+) {
+
+    const occurrences = [];
+
+    const exceptionsParDate = new Map(
+        exceptions.map(exception => [
+            exception.series_id + "_" +
+            exception.original_date,
+            exception
+        ])
+    );
+
+    const seriesParId = new Map(
+        series.map(serie => [
+            serie.id,
+            serie
+        ])
+    );
+
+    const occurrencesAjoutees = new Set();
+
+    function ajouterOccurrence(
+        serie,
+        dateOriginale,
+        exception
+    ) {
+
+        if (exception?.cancelled) return;
+
+        if (
+            !serieActiveCeJour(
+                serie,
+                dateOriginale
+            )
+        ) return;
+
+        const rdv = construireOccurrenceRdv(
+            serie,
+            dateOriginale,
+            exception
+        );
+
+        if (
+            rdv.appointment_date < premierJour ||
+            rdv.appointment_date > dernierJour
+        ) return;
+
+        if (occurrencesAjoutees.has(rdv.id)) return;
+
+        occurrencesAjoutees.add(rdv.id);
+
+        occurrences.push(rdv);
+    }
+
+    // Occurrences habituelles
+
+    for (
+        let jour = premierJour;
+        jour <= dernierJour;
+        jour = ajouterJoursPlanning(jour, 1)
+    ) {
+
+        series.forEach(serie => {
+
+            if (!serieActiveCeJour(serie, jour)) {
+                return;
+            }
+
+            const exception = exceptionsParDate.get(
+                serie.id + "_" + jour
+            );
+
+            ajouterOccurrence(
+                serie,
+                jour,
+                exception
+            );
+        });
+    }
+
+    // Rendez-vous déplacés depuis une autre période
+
+    exceptions.forEach(exception => {
+
+        if (
+            exception.cancelled ||
+            !exception.new_date ||
+            exception.new_date < premierJour ||
+            exception.new_date > dernierJour
+        ) return;
+
+        const serie = seriesParId.get(
+            exception.series_id
+        );
+
+        if (!serie) return;
+
+        ajouterOccurrence(
+            serie,
+            exception.original_date,
+            exception
+        );
+    });
+
+    return occurrences;
+}
+
+// Récupérer tous les rendez-vous d'une période
+
+async function recupererRdvPeriode(
+    premierJour,
+    dernierJour
+) {
+
+    const session = await sessionActive();
+
+    if (!session) {
+        throw new Error("Session expirée");
+    }
+
+    const utilisateur = session.user.id;
+
+    const [
+        resultatSimples,
+        resultatSeries,
+        resultatExceptions
+    ] = await Promise.all([
+
+        db.from("appointments")
+            .select("*")
+            .eq("user_id", utilisateur)
+            .gte("appointment_date", premierJour)
+            .lte("appointment_date", dernierJour),
+
+        db.from("appointment_series")
+            .select("*")
+            .eq("user_id", utilisateur),
+
+        db.from("appointment_exceptions")
+            .select("*")
+            .eq("user_id", utilisateur)
+            .or(
+                "and(original_date.gte." +
+                premierJour +
+                ",original_date.lte." +
+                dernierJour +
+                "),and(new_date.gte." +
+                premierJour +
+                ",new_date.lte." +
+                dernierJour +
+                ")"
+            )
+    ]);
+
+    if (resultatSimples.error) {
+        throw resultatSimples.error;
+    }
+
+    if (resultatSeries.error) {
+        throw resultatSeries.error;
+    }
+
+    if (resultatExceptions.error) {
+        throw resultatExceptions.error;
+    }
+
+    const simples = resultatSimples.data || [];
+
+    const series = resultatSeries.data || [];
+
+    const exceptions = resultatExceptions.data || [];
+
+    const occurrences = genererOccurrencesRdv(
+        series,
+        exceptions,
+        premierJour,
+        dernierJour
+    );
+
+    const rendezVous = [
+        ...simples,
+        ...occurrences
+    ];
+
+    // Trier par date puis par heure
+
+    rendezVous.sort((a, b) => {
+
+        const comparaisonDate =
+            a.appointment_date.localeCompare(
+                b.appointment_date
+            );
+
+        if (comparaisonDate !== 0) {
+            return comparaisonDate;
+        }
+
+        return (
+            a.appointment_time || "99:99"
+        ).localeCompare(
+            b.appointment_time || "99:99"
+        );
+    });
+
+    return {
+        rendezVous,
+        series,
+        exceptions
+    };
+}
+
+// Nouveau chargement de l'agenda
+
+const chargerAgendaSansRecurrence = chargerAgenda;
+
+chargerAgenda = async function() {
+
+    const numero = ++numeroChargementAgenda;
+
+    const annee = moisAgenda.getFullYear();
+
+    const mois = moisAgenda.getMonth();
+
+    const premierJour = dateLocale(
+        new Date(annee, mois, 1)
+    );
+
+    const dernierJour = dateLocale(
+        new Date(annee, mois + 1, 0)
+    );
+
+    const message = document.getElementById(
+        "message-agenda"
+    );
+
+    message.textContent = "Actualisation...";
+
+    rendezVousAgenda = [];
+    semainesAgenda = [];
+    seriesAgenda = [];
+    exceptionsAgenda = [];
+
+    afficherAgenda();
+
+    try {
+
+        const session = await sessionActive();
+
+        if (numero !== numeroChargementAgenda) {
+            return;
+        }
+
+        if (!session) {
+
+            message.textContent = "";
+
+            return;
+        }
+
+        const [resultatRdv, resultatSemaines] =
+            await Promise.all([
+
+                recupererRdvPeriode(
+                    premierJour,
+                    dernierJour
+                ),
+
+                db.from("weeks")
+                    .select("*")
+                    .eq("user_id", session.user.id)
+                    .gte(
+                        "week_start",
+                        debutSemaine(premierJour)
+                    )
+                    .lte(
+                        "week_start",
+                        debutSemaine(dernierJour)
+                    )
+            ]);
+
+        if (numero !== numeroChargementAgenda) {
+            return;
+        }
+
+        if (resultatSemaines.error) {
+            throw resultatSemaines.error;
+        }
+
+        rendezVousAgenda = resultatRdv.rendezVous;
+
+        seriesAgenda = resultatRdv.series;
+
+        exceptionsAgenda = resultatRdv.exceptions;
+
+        semainesAgenda = resultatSemaines.data || [];
+
+        message.textContent = "";
+
+        afficherAgenda();
+
+    } catch (error) {
+
+        if (numero !== numeroChargementAgenda) {
+            return;
+        }
+
+        console.error(error);
+
+        message.textContent =
+            "Impossible de charger l'agenda. Réessaie.";
+    }
+};
+
+// Remplacer l'ancien événement d'ouverture
+
+const boutonOngletAgenda = document.querySelector(
+    '[data-page="agenda"]'
+);
+
+boutonOngletAgenda.removeEventListener(
+    "click",
+    chargerAgendaSansRecurrence
+);
+
+boutonOngletAgenda.addEventListener(
+    "click",
+    chargerAgenda
+);
+
+// Indiquer visuellement les rendez-vous récurrents
+
+const styleRecurrenceAgenda =
+    document.createElement("style");
+
+styleRecurrenceAgenda.textContent = `
+
+    .indication-recurrence-rdv {
+        font-size: 11px;
+        margin-top: 6px;
+        opacity: 0.8;
+    }
+
+`;
+
+document.head.appendChild(styleRecurrenceAgenda);
+
+const afficherDetailAgendaSansRecurrence =
+    afficherDetailAgenda;
+
+afficherDetailAgenda = function() {
+
+    afficherDetailAgendaSansRecurrence();
+
+    const frequences = {
+
+        daily: "Tous les jours",
+
+        weekly: "Toutes les semaines",
+
+        biweekly: "Toutes les deux semaines",
+
+        monthly: "Tous les mois"
+    };
+
+    document.querySelectorAll(
+        "#liste-rdv-agenda .rdv-agenda"
+    ).forEach(carte => {
+
+        const rdv = rendezVousAgenda.find(
+            element =>
+                element.id === carte.dataset.rdvId
+        );
+
+        if (!rdv?.recurring) return;
+
+        const indication =
+            document.createElement("div");
+
+        indication.className =
+            "indication-recurrence-rdv";
+
+        indication.textContent =
+            "↻ " + frequences[rdv.frequency];
+
+        carte.appendChild(indication);
+    });
+};
+
+// Effacer les séries à la déconnexion
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (!session) {
+
+        seriesAgenda = [];
+        exceptionsAgenda = [];
+    }
+});
+
+// Actualiser si l'agenda est déjà ouvert
+
+if (
+    pageAgenda.classList.contains("active") &&
+    !document.getElementById("espace-application").hidden
+) {
+
+    chargerAgenda();
+}
