@@ -2929,3 +2929,430 @@ formulairePorteeRdv.addEventListener(
     },
     true
 );
+
+// MON ESSENTIEL
+// Modification des séries de rendez-vous
+
+let serieRdvEnModification = null;
+
+
+// Préserver le jour de référence des répétitions
+
+serieActiveCeJour = function(serie, jour) {
+
+    if (jour < serie.start_date) return false;
+
+    if (
+        serie.end_date &&
+        jour > serie.end_date
+    ) return false;
+
+    const ancre =
+        serie.recurrence_anchor ||
+        serie.start_date;
+
+    const difference =
+        differenceJoursRdv(ancre, jour);
+
+    switch (serie.frequency) {
+
+        case "daily":
+
+            return true;
+
+        case "weekly":
+
+            return difference % 7 === 0;
+
+        case "biweekly":
+
+            return difference % 14 === 0;
+
+        case "monthly": {
+
+            const debut = new Date(
+                ancre + "T12:00:00"
+            );
+
+            const date = new Date(
+                jour + "T12:00:00"
+            );
+
+            const dernierJourDuMois = new Date(
+                date.getFullYear(),
+                date.getMonth() + 1,
+                0
+            ).getDate();
+
+            return date.getDate() === Math.min(
+                debut.getDate(),
+                dernierJourDuMois
+            );
+        }
+
+        default:
+
+            return false;
+    }
+};
+
+
+// Ouvrir le formulaire de modification
+
+function modifierSerieRdv(rdv, portee) {
+
+    const serie = seriesAgenda.find(
+        element => element.id === rdv.series_id
+    );
+
+    if (!serie) {
+
+        document.getElementById("message-agenda")
+            .textContent = "Série introuvable.";
+
+        return;
+    }
+
+    ouvrirRdv();
+
+    rdvEnModification = null;
+    occurrenceRdvEnModification = null;
+
+    serieRdvEnModification = {
+        rdv,
+        serie,
+        portee
+    };
+
+    document.getElementById("titre-formulaire-rdv")
+        .textContent =
+            portee === "tous"
+                ? "Modifier toute la série"
+                : "Modifier ce rendez-vous et les suivants";
+
+    document.getElementById("rdv-titre")
+        .value = serie.title;
+
+    document.getElementById("rdv-date")
+        .value = rdv.original_date;
+
+    document.getElementById("rdv-heure")
+        .value =
+            serie.appointment_time?.slice(0, 5) || "";
+
+    document.getElementById("rdv-activite")
+        .value = serie.category || "";
+
+    document.getElementById("rdv-lieu")
+        .value = serie.location || "";
+
+    document.getElementById("rdv-notes")
+        .value = serie.notes || "";
+
+    frequenceRdv.disabled = false;
+
+    frequenceRdv.value = serie.frequency;
+
+    typeFinRdv.value =
+        serie.end_date ? "date" : "never";
+
+    dateFinRdv.value = serie.end_date || "";
+
+    actualiserOptionsRdv();
+
+    document.getElementById("message-formulaire-rdv")
+        .textContent =
+            portee === "tous"
+
+            ? "Les rendez-vous passés seront également concernés."
+
+            : "Les rendez-vous précédents seront conservés.";
+}
+
+
+// Réinitialiser le formulaire
+
+boutonAjouterRdv.addEventListener("click", () => {
+
+    serieRdvEnModification = null;
+});
+
+document.getElementById("annuler-rdv")
+    .addEventListener("click", () => {
+
+        if (enregistrementRdvEnCours) return;
+
+        serieRdvEnModification = null;
+
+        frequenceRdv.disabled = false;
+    });
+
+
+// Activer les choix de modification multiple
+
+formulairePorteeRdv.addEventListener(
+    "submit",
+    event => {
+
+        if (!choixRdvActif) return;
+
+        const portee =
+            formulairePorteeRdv.querySelector(
+                'input[name="portee-rdv"]:checked'
+            ).value;
+
+        const { rdv, action } = choixRdvActif;
+
+        if (
+            action !== "modifier" ||
+            portee === "unique"
+        ) return;
+
+        event.preventDefault();
+
+        event.stopImmediatePropagation();
+
+        fermerChoixPorteeRdv();
+
+        modifierSerieRdv(rdv, portee);
+
+    },
+    true
+);
+
+
+// Enregistrer la modification de la série
+
+formulaireRdv.addEventListener(
+    "submit",
+    async event => {
+
+        if (!serieRdvEnModification) return;
+
+        event.preventDefault();
+
+        event.stopImmediatePropagation();
+
+        if (enregistrementRdvEnCours) return;
+
+        const {
+            rdv,
+            serie,
+            portee
+        } = serieRdvEnModification;
+
+        const bouton = document.getElementById(
+            "enregistrer-rdv"
+        );
+
+        const annuler = document.getElementById(
+            "annuler-rdv"
+        );
+
+        const message = document.getElementById(
+            "message-formulaire-rdv"
+        );
+
+        const titre = document.getElementById(
+            "rdv-titre"
+        ).value.trim();
+
+        const date = document.getElementById(
+            "rdv-date"
+        ).value;
+
+        const frequence = frequenceRdv.value;
+
+        const fin =
+            typeFinRdv.value === "date"
+                ? dateFinRdv.value
+                : null;
+
+
+        // Vérifier les informations
+
+        if (!titre || !date) {
+
+            message.textContent =
+                "Indique un intitulé et une date.";
+
+            return;
+        }
+
+        if (frequence === "none") {
+
+            message.textContent =
+                "Choisis une fréquence de répétition.";
+
+            return;
+        }
+
+        if (
+            portee === "suivants" &&
+            date < rdv.original_date
+        ) {
+
+            message.textContent =
+                "Choisis une date identique ou postérieure à la date d'origine.";
+
+            return;
+        }
+
+        if (
+            typeFinRdv.value === "date" &&
+            (!fin || fin < date)
+        ) {
+
+            message.textContent =
+                "Vérifie la date de fin de répétition.";
+
+            return;
+        }
+
+
+        // Avertir en cas de changement du calendrier
+
+        const changementCalendrier =
+            date !== rdv.original_date ||
+            frequence !== serie.frequency;
+
+        let confirmation =
+            portee === "tous"
+
+            ? "Modifier toute la série, y compris les rendez-vous passés ?"
+
+            : "Modifier ce rendez-vous et tous les suivants ?";
+
+        if (changementCalendrier) {
+
+            confirmation +=
+                "\n\nLe changement de date ou de fréquence réinitialisera les exceptions individuelles de la partie modifiée.";
+        }
+
+        if (!window.confirm(confirmation)) return;
+
+
+        // Enregistrer dans Supabase
+
+        enregistrementRdvEnCours = true;
+
+        bouton.disabled = true;
+        annuler.disabled = true;
+
+        bouton.textContent = "Enregistrement...";
+
+        message.textContent = "";
+
+        try {
+
+            const session = await sessionActive();
+
+            if (!session) {
+
+                throw new Error("Session expirée");
+            }
+
+            const { error } = await db.rpc(
+
+                "modifier_serie_rdv",
+
+                {
+
+                    p_series_id: serie.id,
+
+                    p_date_originale: rdv.original_date,
+
+                    p_portee: portee,
+
+                    p_titre: titre,
+
+                    p_nouvelle_date: date,
+
+                    p_heure:
+                        document.getElementById(
+                            "rdv-heure"
+                        ).value || null,
+
+                    p_categorie:
+                        document.getElementById(
+                            "rdv-activite"
+                        ).value || null,
+
+                    p_lieu:
+                        document.getElementById(
+                            "rdv-lieu"
+                        ).value.trim(),
+
+                    p_notes:
+                        document.getElementById(
+                            "rdv-notes"
+                        ).value.trim(),
+
+                    p_frequence: frequence,
+
+                    p_date_fin: fin
+
+                }
+            );
+
+            if (error) throw error;
+
+            fenetreRdv.hidden = true;
+
+            formulaireRdv.reset();
+
+            serieRdvEnModification = null;
+
+            frequenceRdv.disabled = false;
+
+            jourSelectionneAgenda = date;
+
+            const nouvelleDate = new Date(
+                date + "T12:00:00"
+            );
+
+            moisAgenda = new Date(
+                nouvelleDate.getFullYear(),
+                nouvelleDate.getMonth(),
+                1
+            );
+
+            await chargerAgenda();
+
+            document.getElementById("message-agenda")
+                .textContent =
+                    "Les rendez-vous ont été modifiés.";
+
+        } catch (error) {
+
+            console.error(error);
+
+            message.textContent =
+                "Impossible de modifier la série. Réessaie.";
+
+        } finally {
+
+            enregistrementRdvEnCours = false;
+
+            bouton.disabled = false;
+            annuler.disabled = false;
+
+            bouton.textContent = "Enregistrer";
+        }
+
+    },
+    true
+);
+
+
+// Réinitialiser à la déconnexion
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (!session) {
+
+        serieRdvEnModification = null;
+
+        frequenceRdv.disabled = false;
+    }
+});
