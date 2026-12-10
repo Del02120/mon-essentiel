@@ -83,11 +83,9 @@ async function terminerPostitPlanning(tache, bouton) {
 
         if (error) throw error;
 
-        await Promise.all([
-            chargerAccueil(),
-            chargerPlanning()
-        ]);
-
+        await chargerAccueilAvantPlanning();
+        await chargerPlanning();
+    
     } catch (error) {
 
         message.textContent =
