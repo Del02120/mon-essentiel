@@ -426,3 +426,1099 @@ boutonReplierReserve.addEventListener(
 
 
 afficherEtatReserve();
+
+// ==================================================
+// ENREGISTREMENT ET GESTION DES POST-IT DE LA RESERVE
+// ==================================================
+
+
+let numeroChargementReserve = 0;
+
+let derniereSignatureReserve = null;
+
+let semaineReserveAffichee = null;
+
+let contexteFormulaireReserve = null;
+
+let enregistrementReserveEnCours = false;
+
+let actionReserveEnCours = false;
+
+
+// Présentation complémentaire
+
+const styleGestionReserve =
+    document.createElement("style");
+
+styleGestionReserve.textContent = `
+
+    .destination-formulaire-reserve {
+
+        background: #E8DED0;
+        color: #65564A;
+        border-radius: 9px;
+        padding: 12px;
+        margin-bottom: 18px;
+        font-size: 14px;
+        line-height: 1.6;
+    }
+
+    .destination-formulaire-reserve strong {
+
+        display: block;
+        font-weight: 500;
+    }
+
+    .precision-formulaire-reserve {
+
+        font-size: 12px;
+        color: #89796B;
+    }
+
+    .titre-postit-reserve {
+
+        font-weight: 500;
+        line-height: 1.4;
+    }
+
+    .actions-postit-reserve .bouton-reserve {
+
+        width: 28px;
+        height: 28px;
+        padding: 4px;
+    }
+
+    .actions-postit-reserve svg {
+
+        width: 17px;
+        height: 17px;
+    }
+
+`;
+
+document.head.appendChild(
+    styleGestionReserve
+);
+
+
+// Adapter le formulaire de Post-it existant
+
+const champDatePourReserve =
+    document.getElementById("postit-date");
+
+const champHeurePourReserve =
+    document.getElementById("postit-time");
+
+
+const labelDatePourReserve =
+
+    formulairePostit.querySelector(
+        'label[for="postit-date"]'
+    ) ||
+
+    (
+        champDatePourReserve
+            .previousElementSibling
+            ?.tagName === "LABEL"
+
+        ? champDatePourReserve
+            .previousElementSibling
+
+        : null
+    );
+
+
+const labelHeurePourReserve =
+
+    formulairePostit.querySelector(
+        'label[for="postit-time"]'
+    ) ||
+
+    (
+        champHeurePourReserve
+            .previousElementSibling
+            ?.tagName === "LABEL"
+
+        ? champHeurePourReserve
+            .previousElementSibling
+
+        : null
+    );
+
+
+const dateReserveEtaitObligatoire =
+    champDatePourReserve.required;
+
+
+const destinationFormulaireReserve =
+    document.createElement("div");
+
+destinationFormulaireReserve.className =
+    "destination-formulaire-reserve";
+
+destinationFormulaireReserve.hidden = true;
+
+
+destinationFormulaireReserve.innerHTML = `
+
+    <strong>Ma réserve</strong>
+
+    <span class="precision-formulaire-reserve">
+    </span>
+
+`;
+
+
+const emplacementDestinationReserve =
+
+    labelDatePourReserve
+        ?.contains(champDatePourReserve)
+
+    ? labelDatePourReserve
+
+    : labelDatePourReserve ||
+        champDatePourReserve;
+
+
+emplacementDestinationReserve.before(
+    destinationFormulaireReserve
+);
+
+
+// Afficher ou masquer les champs date et heure
+
+function adapterFormulairePourReserve(actif) {
+
+    champDatePourReserve.hidden = actif;
+
+    champHeurePourReserve.hidden = actif;
+
+
+    champDatePourReserve.required = actif
+
+        ? false
+
+        : dateReserveEtaitObligatoire;
+
+
+    if (labelDatePourReserve) {
+
+        labelDatePourReserve.hidden = actif;
+    }
+
+
+    if (labelHeurePourReserve) {
+
+        labelHeurePourReserve.hidden = actif;
+    }
+
+
+    destinationFormulaireReserve.hidden =
+        !actif;
+}
+
+
+// Restaurer le formulaire normal
+
+const ouvrirPostitAvantReserve =
+    ouvrirPostit;
+
+ouvrirPostit = function(tache = null) {
+
+    contexteFormulaireReserve = null;
+
+    adapterFormulairePourReserve(false);
+
+    ouvrirPostitAvantReserve(tache);
+};
+
+
+const fermerPostitAvantReserve =
+    fermerPostit;
+
+fermerPostit = function() {
+
+    contexteFormulaireReserve = null;
+
+    adapterFormulairePourReserve(false);
+
+    fermerPostitAvantReserve();
+};
+
+
+// Ouvrir un Post-it de la réserve
+
+function ouvrirPostitReserve(tache = null) {
+
+    if (
+        enregistrementReserveEnCours ||
+        actionReserveEnCours
+    ) return;
+
+
+    const semaine = lundiPlanning;
+
+
+    ouvrirPostit(tache);
+
+
+    contexteFormulaireReserve = {
+
+        semaine: semaine,
+
+        tache: tache
+    };
+
+
+    adapterFormulairePourReserve(true);
+
+
+    const dimanche =
+        ajouterJoursPlanning(semaine, 6);
+
+
+    destinationFormulaireReserve.querySelector(
+
+        ".precision-formulaire-reserve"
+
+    ).textContent =
+
+        "Semaine du " +
+
+        formaterDatePlanning(semaine) +
+
+        " au " +
+
+        formaterDatePlanning(dimanche);
+
+
+    document.getElementById(
+
+        "titre-formulaire-postit"
+
+    ).textContent = tache
+
+        ? "Modifier mon Post-it"
+
+        : "Nouveau Post-it";
+
+
+    champDatePourReserve.value = "";
+
+    champHeurePourReserve.value = "";
+
+
+    document.getElementById(
+
+        "message-formulaire-postit"
+
+    ).textContent = "";
+}
+
+
+// Activer le bouton d'ajout
+
+boutonAjouterReserve.disabled = false;
+
+
+boutonAjouterReserve.addEventListener(
+
+    "click",
+
+    () => {
+
+        reserveOuverte = true;
+
+        afficherEtatReserve();
+
+        ouvrirPostitReserve();
+    }
+
+);
+
+
+// Créer les boutons des Post-it
+
+function creerBoutonPostitReserve(
+    icone,
+    titre,
+    action
+) {
+
+    const bouton =
+        document.createElement("button");
+
+    bouton.type = "button";
+
+    bouton.className = "bouton-reserve";
+
+    bouton.title = titre;
+
+    bouton.setAttribute(
+        "aria-label",
+        titre
+    );
+
+    bouton.innerHTML =
+        iconeReserve(icone);
+
+
+    bouton.addEventListener(
+
+        "click",
+
+        () => action(bouton)
+
+    );
+
+
+    return bouton;
+}
+
+
+// Créer un Post-it de la réserve
+
+function creerPostitReserve(tache) {
+
+    const carte =
+        document.createElement("div");
+
+    carte.className = "postit-reserve";
+
+    carte.dataset.taskId = tache.id;
+
+
+    carte.style.backgroundColor =
+
+        couleursActivites[tache.category] ||
+
+        "#E8DED0";
+
+
+    const titre =
+        document.createElement("div");
+
+    titre.className =
+        "titre-postit-reserve";
+
+    titre.textContent = tache.title;
+
+
+    const actions =
+        document.createElement("div");
+
+    actions.className =
+        "actions-postit-reserve";
+
+
+    const modifier =
+        creerBoutonPostitReserve(
+
+            "modifier",
+
+            "Modifier le Post-it",
+
+            () => ouvrirPostitReserve(tache)
+        );
+
+
+    const terminer =
+        creerBoutonPostitReserve(
+
+            "terminer",
+
+            "Terminer le Post-it",
+
+            bouton =>
+                terminerPostitReserve(
+                    tache,
+                    bouton
+                )
+        );
+
+
+    actions.append(
+        modifier,
+        terminer
+    );
+
+
+    carte.append(
+        titre,
+        actions
+    );
+
+
+    return carte;
+}
+
+
+// Afficher les Post-it de la réserve
+
+function afficherTachesReserve() {
+
+    const positionVerticale =
+        window.scrollY;
+
+
+    compteurReserve.textContent =
+
+        tachesReserve.length + " Post-it";
+
+
+    listeReserve.replaceChildren();
+
+
+    if (tachesReserve.length === 0) {
+
+        const texte =
+            document.createElement("p");
+
+        texte.className = "reserve-vide";
+
+        texte.textContent =
+            "Les Post-it sans jour défini apparaîtront ici.";
+
+
+        listeReserve.appendChild(texte);
+
+    } else {
+
+        tachesReserve.forEach(tache => {
+
+            listeReserve.appendChild(
+                creerPostitReserve(tache)
+            );
+
+        });
+    }
+
+
+    if (
+        pagePlanning.classList.contains("active")
+    ) {
+
+        window.scrollTo(
+            window.scrollX,
+            positionVerticale
+        );
+    }
+}
+
+
+// Charger la réserve de la semaine affichée
+
+async function chargerReserve() {
+
+    const numero =
+        ++numeroChargementReserve;
+
+    const semaine = lundiPlanning;
+
+
+    if (
+        semaineReserveAffichee !== semaine
+    ) {
+
+        tachesReserve = [];
+
+        derniereSignatureReserve = null;
+
+        semaineReserveAffichee = semaine;
+
+        afficherTachesReserve();
+
+        messageReserve.textContent =
+            "Chargement de la réserve…";
+    }
+
+
+    try {
+
+        const session = await sessionActive();
+
+        if (!session) return;
+
+
+        const { data, error } = await db
+
+            .from("tasks")
+
+            .select("*")
+
+            .eq("user_id", session.user.id)
+
+            .eq("week_start", semaine)
+
+            .is("task_date", null)
+
+            .order("position", {
+                ascending: true
+            })
+
+            .order("created_at", {
+                ascending: true
+            })
+
+            .order("id", {
+                ascending: true
+            });
+
+
+        if (
+
+            numero !== numeroChargementReserve ||
+
+            semaine !== lundiPlanning ||
+
+            document.getElementById(
+                "espace-application"
+            ).hidden
+
+        ) return;
+
+
+        if (error) throw error;
+
+
+        const nouvellesTaches = data || [];
+
+
+        const signature = JSON.stringify({
+
+            utilisateur: session.user.id,
+
+            semaine: semaine,
+
+            taches: nouvellesTaches
+
+        });
+
+
+        if (
+            signature !== derniereSignatureReserve
+        ) {
+
+            tachesReserve = nouvellesTaches;
+
+            afficherTachesReserve();
+
+            derniereSignatureReserve =
+                signature;
+        }
+
+
+        if (messageReserve.textContent) {
+
+            messageReserve.textContent = "";
+        }
+
+
+    } catch (error) {
+
+        if (
+            numero !== numeroChargementReserve
+        ) return;
+
+
+        console.error(error);
+
+
+        messageReserve.textContent =
+            "Impossible de charger la réserve. Réessaie.";
+    }
+}
+
+
+// Enregistrer un Post-it de la réserve
+
+// Intercepter uniquement les formulaires
+// ouverts depuis la réserve.
+
+fenetrePostit.addEventListener(
+
+    "submit",
+
+    async event => {
+
+        if (!contexteFormulaireReserve) return;
+
+
+        event.preventDefault();
+
+        event.stopImmediatePropagation();
+
+
+        if (enregistrementReserveEnCours) return;
+
+
+        const contexte =
+            contexteFormulaireReserve;
+
+
+        const message =
+            document.getElementById(
+                "message-formulaire-postit"
+            );
+
+        message.textContent = "";
+
+
+        const titre =
+            document.getElementById(
+                "postit-titre"
+            ).value.trim();
+
+
+        const activite =
+            document.getElementById(
+                "postit-activite"
+            ).value;
+
+
+        const notes =
+            document.getElementById(
+                "postit-notes"
+            ).value.trim();
+
+
+        if (!titre) {
+
+            message.textContent =
+                "Indique le titre de ton Post-it.";
+
+            return;
+        }
+
+
+        const boutonEnregistrer =
+            document.getElementById(
+                "enregistrer-postit"
+            );
+
+        const boutonAnnuler =
+            document.getElementById(
+                "annuler-postit"
+            );
+
+
+        enregistrementReserveEnCours = true;
+
+        boutonEnregistrer.disabled = true;
+
+        boutonAnnuler.disabled = true;
+
+        boutonEnregistrer.textContent =
+            "Enregistrement…";
+
+
+        try {
+
+            const session = await sessionActive();
+
+            if (!session) {
+
+                throw new Error(
+                    "Session indisponible"
+                );
+            }
+
+
+            const valeurs = {
+
+                title: titre,
+
+                category: activite,
+
+                task_date: null,
+
+                task_time: null,
+
+                week_start: contexte.semaine,
+
+                notes: notes,
+
+                updated_at:
+                    new Date().toISOString()
+
+            };
+
+
+            if (contexte.tache) {
+
+                // Modifier un Post-it existant
+
+                const { error } = await db
+
+                    .from("tasks")
+
+                    .update(valeurs)
+
+                    .eq(
+                        "id",
+                        contexte.tache.id
+                    )
+
+                    .eq(
+                        "user_id",
+                        session.user.id
+                    )
+
+                    .eq(
+                        "week_start",
+                        contexte.semaine
+                    )
+
+                    .is("task_date", null)
+
+                    .select("id")
+
+                    .single();
+
+
+                if (error) throw error;
+
+
+            } else {
+
+                // Calculer la position
+                // dans la réserve concernée
+
+                const resultatPosition = await db
+
+                    .from("tasks")
+
+                    .select("position")
+
+                    .eq(
+                        "user_id",
+                        session.user.id
+                    )
+
+                    .eq(
+                        "week_start",
+                        contexte.semaine
+                    )
+
+                    .is("task_date", null)
+
+                    .order("position", {
+
+                        ascending: false,
+
+                        nullsFirst: false
+                    })
+
+                    .limit(1)
+
+                    .maybeSingle();
+
+
+                if (resultatPosition.error) {
+
+                    throw resultatPosition.error;
+                }
+
+
+                valeurs.position =
+
+                    resultatPosition.data
+
+                        ? (
+                            Number(
+                                resultatPosition
+                                    .data.position
+                            ) || 0
+                        ) + 1
+
+                        : 0;
+
+
+                valeurs.user_id =
+                    session.user.id;
+
+
+                const { error } = await db
+
+                    .from("tasks")
+
+                    .insert(valeurs)
+
+                    .select("id")
+
+                    .single();
+
+
+                if (error) throw error;
+            }
+
+
+            fermerPostit();
+
+
+            await chargerReserve();
+
+
+        } catch (error) {
+
+            console.error(error);
+
+
+            message.textContent =
+                "Impossible d'enregistrer le Post-it. Réessaie.";
+
+
+        } finally {
+
+            enregistrementReserveEnCours = false;
+
+            boutonEnregistrer.disabled = false;
+
+            boutonAnnuler.disabled = false;
+
+            boutonEnregistrer.textContent =
+                "Enregistrer";
+        }
+
+    },
+
+    true
+
+);
+
+
+// Terminer un Post-it de la réserve
+
+async function terminerPostitReserve(
+    tache,
+    bouton
+) {
+
+    if (
+
+        actionReserveEnCours ||
+
+        enregistrementReserveEnCours
+
+    ) return;
+
+
+    actionReserveEnCours = true;
+
+    bouton.disabled = true;
+
+
+    try {
+
+        const session = await sessionActive();
+
+        if (!session) {
+
+            throw new Error(
+                "Session indisponible"
+            );
+        }
+
+
+        const { error } = await db
+
+            .from("tasks")
+
+            .delete()
+
+            .eq("id", tache.id)
+
+            .eq("user_id", session.user.id)
+
+            .eq("week_start", tache.week_start)
+
+            .is("task_date", null)
+
+            .select("id")
+
+            .single();
+
+
+        if (error) throw error;
+
+
+        await chargerReserve();
+
+
+    } catch (error) {
+
+        console.error(error);
+
+
+        messageReserve.textContent =
+            "Impossible de terminer le Post-it.";
+
+
+    } finally {
+
+        actionReserveEnCours = false;
+
+        bouton.disabled = false;
+    }
+}
+
+
+// Relier la réserve au planning
+
+const chargerPlanningAvantReserve =
+    chargerPlanning;
+
+
+chargerPlanning = async function() {
+
+    const chargement =
+        chargerPlanningAvantReserve();
+
+    if (
+
+        pagePlanning.classList.contains("active") &&
+
+        !document.getElementById(
+            "espace-application"
+        ).hidden &&
+
+        fenetrePostit.hidden &&
+
+        !enregistrementReserveEnCours &&
+
+        !actionReserveEnCours &&
+
+        !glisserPlanningActif &&
+
+        !sauvegardeGlisserPlanning
+
+    ) {
+
+        await Promise.all([
+
+            chargement,
+
+            chargerReserve()
+
+        ]);
+
+    } else {
+
+        await chargement;
+    }
+};
+
+
+// Actualisation à l'ouverture du planning
+
+document.querySelector(
+
+    '[data-page="planning"]'
+
+).addEventListener(
+
+    "click",
+
+    () => chargerReserve()
+
+);
+
+
+// Synchronisation entre les appareils
+
+function actualiserReserveVisible() {
+
+    if (
+
+        document.hidden ||
+
+        document.getElementById(
+            "espace-application"
+        ).hidden ||
+
+        !pagePlanning.classList.contains("active") ||
+
+        !fenetrePostit.hidden ||
+
+        enregistrementReserveEnCours ||
+
+        actionReserveEnCours ||
+
+        glisserPlanningActif ||
+
+        sauvegardeGlisserPlanning
+
+    ) return;
+
+
+    chargerReserve();
+}
+
+
+window.addEventListener(
+
+    "focus",
+
+    actualiserReserveVisible
+
+);
+
+
+document.addEventListener(
+
+    "visibilitychange",
+
+    actualiserReserveVisible
+
+);
+
+
+setInterval(
+
+    actualiserReserveVisible,
+
+    15000
+
+);
+
+
+// Gestion de la connexion
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (session) {
+
+        setTimeout(
+
+            actualiserReserveVisible,
+
+            0
+
+        );
+
+    } else {
+
+        numeroChargementReserve++;
+
+        tachesReserve = [];
+
+        derniereSignatureReserve = null;
+
+        semaineReserveAffichee = null;
+
+
+        if (contexteFormulaireReserve) {
+
+            fermerPostit();
+        }
+
+
+        afficherTachesReserve();
+
+        messageReserve.textContent = "";
+    }
+
+});
+
+
+actualiserReserveVisible();
