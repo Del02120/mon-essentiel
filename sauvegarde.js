@@ -1061,10 +1061,7 @@ boutonValiderRestauration.addEventListener("click", async () => {
             fichierRestaurationValide !== cible || donneesSecuriteRestauration !== securite) {
             throw new Error("La session a changé. Recommence la procédure.");
         }
-        if (session.user.email !== "test-restauration@example.com") {
-            alert("Mode test : aucune restauration réelle sur ton compte personnel.");
-            return;
-        }
+        
         messageRestauration.style.color = "#89796B";
         messageRestauration.textContent = "Restauration en cours…";
         appelLance = true;
