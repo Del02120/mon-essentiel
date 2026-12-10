@@ -1132,7 +1132,7 @@ fenetrePostit.addEventListener(
 
                 task_date: null,
 
-                task_time: null,
+                task_time: contexte.tache?.task_time || null,
 
                 week_start: contexte.semaine,
 
@@ -1520,5 +1520,1297 @@ db.auth.onAuthStateChange((event, session) => {
 
 });
 
+
+actualiserReserveVisible();
+
+// ==================================================
+// GLISSER-DEPOSER ENTRE RESERVE ET PLANNING
+// ==================================================
+
+
+let glisserReserveActif = null;
+
+let sauvegardeGlisserReserve = false;
+
+
+// Présentation du déplacement
+
+const styleGlisserReserve =
+    document.createElement("style");
+
+styleGlisserReserve.textContent = `
+
+    .poignee-reserve {
+
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        cursor: grab;
+    }
+
+    .poignee-reserve:active {
+
+        cursor: grabbing;
+    }
+
+    .postit-reserve-en-deplacement {
+
+        opacity: 0.35;
+    }
+
+    .fantome-glisser-reserve {
+
+        position: fixed !important;
+        pointer-events: none !important;
+        z-index: 9999;
+        opacity: 0.95;
+        margin: 0 !important;
+        box-shadow: 0 8px 20px
+            rgba(101, 86, 74, 0.25);
+        transform: rotate(2deg);
+    }
+
+    .destination-glisser-reserve {
+
+        outline: 2px dashed #B4A293;
+        outline-offset: -2px;
+        background-color: #F7F1E8 !important;
+    }
+
+    .insertion-reserve-avant {
+
+        box-shadow: 0 -3px 0 #65564A;
+    }
+
+    .insertion-reserve-apres {
+
+        box-shadow: 0 3px 0 #65564A;
+    }
+
+    .heure-postit-reserve {
+
+        font-size: 11px;
+        color: #89796B;
+    }
+
+`;
+
+document.head.appendChild(
+    styleGlisserReserve
+);
+
+
+// Ajouter une poignée aux Post-it de la réserve
+
+const creerPostitReserveAvantGlisser =
+    creerPostitReserve;
+
+creerPostitReserve = function(tache) {
+
+    const carte =
+        creerPostitReserveAvantGlisser(tache);
+
+
+    const actions = carte.querySelector(
+
+        ".actions-postit-reserve"
+
+    );
+
+
+    const poignee = creerBoutonPostitReserve(
+
+        "deplacer",
+
+        "Déplacer le Post-it",
+
+        () => {}
+
+    );
+
+
+    poignee.classList.add(
+        "poignee-reserve"
+    );
+
+
+    poignee.addEventListener(
+
+        "pointerdown",
+
+        event => commencerGlisserReserve(
+
+            event,
+
+            tache,
+
+            carte
+
+        )
+
+    );
+
+
+    actions.prepend(poignee);
+
+
+    // Conserver l'heure éventuelle
+
+    if (tache.task_time) {
+
+        const heure =
+            document.createElement("div");
+
+        heure.className =
+            "heure-postit-reserve";
+
+        heure.textContent =
+
+            tache.task_time
+
+                .slice(0, 5)
+
+                .replace(":", "h");
+
+
+        carte.prepend(heure);
+    }
+
+
+    return carte;
+};
+
+
+// Reconnaître les poignées du planning existant
+
+pagePlanning.addEventListener(
+
+    "pointerdown",
+
+    event => {
+
+        const carte = event.target.closest(
+
+            ".postit-planning"
+
+        );
+
+        if (!carte) return;
+
+
+        const bouton = event.target.closest(
+
+            "button"
+
+        );
+
+        if (!bouton) return;
+
+
+        const description = [
+
+            bouton.className,
+
+            bouton.title,
+
+            bouton.getAttribute("aria-label"),
+
+            bouton.textContent
+
+        ].join(" ").toLowerCase();
+
+
+        const estPoignee =
+
+            description.includes("poignee") ||
+
+            description.includes("poignée") ||
+
+            description.includes("déplacer") ||
+
+            description.includes("deplacer") ||
+
+            description.includes("⠿");
+
+
+        if (!estPoignee) return;
+
+
+        const tache = tachesSemainePlanning.find(
+
+            element =>
+
+                element.id === carte.dataset.taskId
+
+        );
+
+
+        if (!tache) return;
+
+
+        if (
+
+            event.button !== 0 ||
+
+            glisserReserveActif ||
+
+            sauvegardeGlisserReserve ||
+
+            glisserPlanningActif ||
+
+            sauvegardeGlisserPlanning
+
+        ) return;
+
+
+        // Empêcher le lancement simultané
+        // de l'ancien système de déplacement
+
+        event.stopImmediatePropagation();
+
+
+        commencerGlisserReserve(
+
+            event,
+
+            tache,
+
+            carte
+
+        );
+
+    },
+
+    true
+
+);
+
+
+// Commencer le déplacement
+
+function commencerGlisserReserve(
+    event,
+    tache,
+    carte
+) {
+
+    if (
+
+        event.button !== 0 ||
+
+        glisserReserveActif ||
+
+        sauvegardeGlisserReserve ||
+
+        glisserPlanningActif ||
+
+        sauvegardeGlisserPlanning ||
+
+        actionReserveEnCours ||
+
+        enregistrementReserveEnCours ||
+
+        modificationPlanningEnCours ||
+
+        !fenetrePostit.hidden
+
+    ) return;
+
+
+    event.preventDefault();
+
+    event.stopPropagation();
+
+
+    // Invalider les chargements déjà lancés
+
+    numeroChargementReserve++;
+
+    numeroChargementPlanning++;
+
+
+    const rectangle =
+        carte.getBoundingClientRect();
+
+
+    const fantome =
+        carte.cloneNode(true);
+
+
+    fantome.classList.add(
+
+        "fantome-glisser-reserve"
+
+    );
+
+
+    fantome.style.width =
+        rectangle.width + "px";
+
+    fantome.style.left =
+        rectangle.left + "px";
+
+    fantome.style.top =
+        rectangle.top + "px";
+
+    fantome.setAttribute(
+        "aria-hidden",
+        "true"
+    );
+
+
+    fantome.querySelectorAll("button")
+
+        .forEach(bouton => {
+
+            bouton.tabIndex = -1;
+
+        });
+
+
+    document.body.appendChild(fantome);
+
+
+    carte.classList.add(
+
+        "postit-reserve-en-deplacement"
+
+    );
+
+
+    glisserReserveActif = {
+
+        tache: tache,
+
+        carte: carte,
+
+        fantome: fantome,
+
+        semaine: lundiPlanning,
+
+        pointerId: event.pointerId,
+
+        decalageX:
+            event.clientX - rectangle.left,
+
+        decalageY:
+            event.clientY - rectangle.top,
+
+        destination: null,
+
+        cible: null,
+
+        apres: false
+
+    };
+
+
+    try {
+
+        pagePlanning.setPointerCapture(
+
+            event.pointerId
+
+        );
+
+    } catch (error) {
+
+        console.warn(error);
+    }
+}
+
+
+// Effacer les indications de destination
+
+function effacerCiblesGlisserReserve() {
+
+    pagePlanning.querySelectorAll(
+
+        ".destination-glisser-reserve, " +
+
+        ".insertion-reserve-avant, " +
+
+        ".insertion-reserve-apres"
+
+    ).forEach(element => {
+
+        element.classList.remove(
+
+            "destination-glisser-reserve",
+
+            "insertion-reserve-avant",
+
+            "insertion-reserve-apres"
+
+        );
+
+    });
+}
+
+
+// Identifier la destination du Post-it
+
+function trouverDestinationReserve(x, y) {
+
+    if (!glisserReserveActif) return;
+
+
+    effacerCiblesGlisserReserve();
+
+
+    const etat = glisserReserveActif;
+
+
+    etat.destination = null;
+
+    etat.cible = null;
+
+    etat.apres = false;
+
+
+    const element =
+        document.elementFromPoint(x, y);
+
+
+    if (!element) return;
+
+
+    // Destination : la réserve
+
+    if (element.closest("#reserve-planning")) {
+
+        etat.destination = {
+
+            type: "reserve",
+
+            date: null
+
+        };
+
+
+        panneauReserve.classList.add(
+
+            "destination-glisser-reserve"
+
+        );
+
+
+        const cible = element.closest(
+
+            ".postit-reserve"
+
+        );
+
+
+        if (
+
+            cible &&
+
+            cible !== etat.carte
+
+        ) {
+
+            const rectangle =
+                cible.getBoundingClientRect();
+
+
+            etat.cible =
+                cible.dataset.taskId;
+
+
+            etat.apres =
+
+                x > rectangle.left +
+
+                    rectangle.width / 2;
+
+
+            cible.classList.add(
+
+                etat.apres
+
+                    ? "insertion-reserve-apres"
+
+                    : "insertion-reserve-avant"
+
+            );
+        }
+
+        return;
+    }
+
+
+    // Destination : un jour du planning
+
+    const colonne = element.closest(
+
+        ".colonne-planning"
+
+    );
+
+
+    if (!colonne) return;
+
+
+    etat.destination = {
+
+        type: "jour",
+
+        date: colonne.dataset.date
+
+    };
+
+
+    colonne.classList.add(
+
+        "destination-glisser-reserve"
+
+    );
+
+
+    const cible = element.closest(
+
+        ".postit-planning"
+
+    );
+
+
+    if (
+
+        cible &&
+
+        cible !== etat.carte
+
+    ) {
+
+        const rectangle =
+            cible.getBoundingClientRect();
+
+
+        etat.cible =
+            cible.dataset.taskId;
+
+
+        etat.apres =
+
+            y > rectangle.top +
+
+                rectangle.height / 2;
+
+
+        cible.classList.add(
+
+            etat.apres
+
+                ? "insertion-reserve-apres"
+
+                : "insertion-reserve-avant"
+
+        );
+    }
+}
+
+
+// Suivre la souris ou le doigt
+
+document.addEventListener(
+
+    "pointermove",
+
+    event => {
+
+        const etat = glisserReserveActif;
+
+
+        if (
+
+            !etat ||
+
+            event.pointerId !== etat.pointerId
+
+        ) return;
+
+
+        event.preventDefault();
+
+
+        etat.fantome.style.left =
+
+            event.clientX -
+
+            etat.decalageX + "px";
+
+
+        etat.fantome.style.top =
+
+            event.clientY -
+
+            etat.decalageY + "px";
+
+
+        // Défilement vertical
+
+        if (event.clientY < 70) {
+
+            window.scrollBy(0, -12);
+
+        } else if (
+
+            event.clientY >
+
+                window.innerHeight - 70
+
+        ) {
+
+            window.scrollBy(0, 12);
+        }
+
+
+        // Défilement horizontal du planning
+
+        const rectanglePlanning =
+
+            defilementPourReserve
+
+                .getBoundingClientRect();
+
+
+        if (
+
+            event.clientY >= rectanglePlanning.top &&
+
+            event.clientY <= rectanglePlanning.bottom
+
+        ) {
+
+            if (
+
+                event.clientX <
+
+                    rectanglePlanning.left + 40
+
+            ) {
+
+                defilementPourReserve.scrollLeft -= 12;
+
+            } else if (
+
+                event.clientX >
+
+                    rectanglePlanning.right - 40
+
+            ) {
+
+                defilementPourReserve.scrollLeft += 12;
+            }
+        }
+
+
+        trouverDestinationReserve(
+
+            event.clientX,
+
+            event.clientY
+
+        );
+
+    },
+
+    { passive: false }
+
+);
+
+
+// Nettoyer l'affichage du déplacement
+
+function nettoyerGlisserReserve() {
+
+    const etat = glisserReserveActif;
+
+
+    if (!etat) return;
+
+
+    glisserReserveActif = null;
+
+
+    etat.carte.classList.remove(
+
+        "postit-reserve-en-deplacement"
+
+    );
+
+
+    etat.fantome.remove();
+
+
+    effacerCiblesGlisserReserve();
+
+
+    try {
+
+        if (
+
+            pagePlanning.hasPointerCapture(
+
+                etat.pointerId
+
+            )
+
+        ) {
+
+            pagePlanning.releasePointerCapture(
+
+                etat.pointerId
+
+            );
+        }
+
+    } catch (error) {
+
+        console.warn(error);
+    }
+}
+
+
+// Enregistrer la nouvelle destination
+
+async function enregistrerGlisserReserve(etat) {
+
+    if (
+
+        !etat.destination ||
+
+        sauvegardeGlisserReserve ||
+
+        etat.semaine !== lundiPlanning
+
+    ) return;
+
+
+    sauvegardeGlisserReserve = true;
+
+
+    const messagePlanning =
+
+        document.getElementById(
+
+            "message-planning"
+
+        );
+
+
+    try {
+
+        const session = await sessionActive();
+
+
+        if (!session) {
+
+            throw new Error(
+
+                "Session indisponible"
+
+            );
+        }
+
+
+        const destinationDate =
+
+            etat.destination.type === "reserve"
+
+                ? null
+
+                : etat.destination.date;
+
+
+        // Récupérer les Post-it actuels
+        // de la destination
+
+        let requete = db
+
+            .from("tasks")
+
+            .select("*")
+
+            .eq("user_id", session.user.id)
+
+            .eq("week_start", etat.semaine);
+
+
+        requete = destinationDate
+
+            ? requete.eq(
+
+                "task_date",
+
+                destinationDate
+
+            )
+
+            : requete.is(
+
+                "task_date",
+
+                null
+
+            );
+
+
+        const resultat = await requete
+
+            .order("position", {
+
+                ascending: true
+
+            })
+
+            .order("created_at", {
+
+                ascending: true
+
+            })
+
+            .order("id", {
+
+                ascending: true
+
+            });
+
+
+        if (resultat.error) {
+
+            throw resultat.error;
+        }
+
+
+        const destination =
+
+            (resultat.data || []).filter(
+
+                tache => tache.id !== etat.tache.id
+
+            );
+
+
+        let positionInsertion =
+            destination.length;
+
+
+        if (etat.cible) {
+
+            const index = destination.findIndex(
+
+                tache => tache.id === etat.cible
+
+            );
+
+
+            if (index >= 0) {
+
+                positionInsertion =
+
+                    index + (etat.apres ? 1 : 0);
+            }
+        }
+
+
+        destination.splice(
+
+            positionInsertion,
+
+            0,
+
+            etat.tache
+
+        );
+
+
+        // Modifier uniquement la destination
+        // et la position du Post-it déplacé
+
+        let deplacement = db
+
+            .from("tasks")
+
+            .update({
+
+                task_date: destinationDate,
+
+                week_start: etat.semaine,
+
+                position: positionInsertion,
+
+                updated_at:
+
+                    new Date().toISOString()
+
+            })
+
+            .eq("id", etat.tache.id)
+
+            .eq("user_id", session.user.id)
+
+            .eq("week_start", etat.semaine);
+
+
+        deplacement = etat.tache.task_date
+
+            ? deplacement.eq(
+
+                "task_date",
+
+                etat.tache.task_date
+
+            )
+
+            : deplacement.is(
+
+                "task_date",
+
+                null
+
+            );
+
+
+        const resultatDeplacement =
+
+            await deplacement
+
+                .select("id")
+
+                .single();
+
+
+        if (resultatDeplacement.error) {
+
+            throw resultatDeplacement.error;
+        }
+
+
+        // Réorganiser les autres Post-it
+        // de la destination
+
+        for (
+
+            let position = 0;
+
+            position < destination.length;
+
+            position++
+
+        ) {
+
+            const tache = destination[position];
+
+
+            if (
+
+                tache.id === etat.tache.id ||
+
+                tache.position === position
+
+            ) continue;
+
+
+            let modification = db
+
+                .from("tasks")
+
+                .update({
+
+                    position: position,
+
+                    updated_at:
+
+                        new Date().toISOString()
+
+                })
+
+                .eq("id", tache.id)
+
+                .eq("user_id", session.user.id)
+
+                .eq("week_start", etat.semaine);
+
+
+            modification = destinationDate
+
+                ? modification.eq(
+
+                    "task_date",
+
+                    destinationDate
+
+                )
+
+                : modification.is(
+
+                    "task_date",
+
+                    null
+
+                );
+
+
+            const resultatPosition =
+
+                await modification
+
+                    .select("id")
+
+                    .single();
+
+
+            if (resultatPosition.error) {
+
+                throw resultatPosition.error;
+            }
+        }
+
+
+        if (etat.destination.type === "reserve") {
+
+            reserveOuverte = true;
+
+            afficherEtatReserve();
+        }
+
+
+        messagePlanning.textContent = "";
+
+
+    } catch (error) {
+
+        console.error(error);
+
+
+        messagePlanning.textContent =
+
+            "Le déplacement n'a pas pu être " +
+
+            "entièrement enregistré. " +
+
+            "Vérifie la nouvelle position du Post-it.";
+
+
+        window.alert(
+
+            "Le déplacement n'a pas pu être " +
+
+            "entièrement enregistré. " +
+
+            "Le planning va être actualisé."
+
+        );
+
+
+    } finally {
+
+        sauvegardeGlisserReserve = false;
+
+
+        derniereSignatureReserve = null;
+
+        derniereSignaturePlanning = null;
+
+
+        await chargerAccueilAvantPlanning();
+
+        await chargerPlanning();
+
+        await chargerReserve();
+    }
+}
+
+
+// Terminer le déplacement
+
+document.addEventListener(
+
+    "pointerup",
+
+    event => {
+
+        const etat = glisserReserveActif;
+
+
+        if (
+
+            !etat ||
+
+            event.pointerId !== etat.pointerId
+
+        ) return;
+
+
+        trouverDestinationReserve(
+
+            event.clientX,
+
+            event.clientY
+
+        );
+
+
+        nettoyerGlisserReserve();
+
+
+        if (etat.destination) {
+
+            enregistrerGlisserReserve(etat);
+        }
+
+    }
+
+);
+
+
+// Annuler un déplacement interrompu
+
+document.addEventListener(
+
+    "pointercancel",
+
+    event => {
+
+        if (
+
+            glisserReserveActif &&
+
+            event.pointerId ===
+
+                glisserReserveActif.pointerId
+
+        ) {
+
+            nettoyerGlisserReserve();
+        }
+
+    }
+
+);
+
+
+pagePlanning.addEventListener(
+
+    "lostpointercapture",
+
+    event => {
+
+        if (
+
+            glisserReserveActif &&
+
+            event.pointerId ===
+
+                glisserReserveActif.pointerId
+
+        ) {
+
+            nettoyerGlisserReserve();
+        }
+
+    }
+
+);
+
+
+window.addEventListener(
+
+    "blur",
+
+    nettoyerGlisserReserve
+
+);
+
+
+// Empêcher les actualisations
+// pendant un déplacement
+
+const chargerReserveAvantGlisser =
+    chargerReserve;
+
+
+chargerReserve = async function() {
+
+    if (
+
+        glisserReserveActif ||
+
+        sauvegardeGlisserReserve
+
+    ) return;
+
+
+    return chargerReserveAvantGlisser();
+};
+
+
+const chargerPlanningAvantGlisserReserve =
+    chargerPlanning;
+
+
+chargerPlanning = async function() {
+
+    if (
+
+        glisserReserveActif ||
+
+        sauvegardeGlisserReserve
+
+    ) return;
+
+
+    return chargerPlanningAvantGlisserReserve();
+};
+
+
+// Bloquer le changement de semaine
+// pendant le déplacement
+
+pagePlanning.addEventListener(
+
+    "click",
+
+    event => {
+
+        if (
+
+            !glisserReserveActif &&
+
+            !sauvegardeGlisserReserve
+
+        ) return;
+
+
+        event.preventDefault();
+
+        event.stopImmediatePropagation();
+
+    },
+
+    true
+
+);
+
+
+// Nettoyer en cas de déconnexion
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (!session) {
+
+        nettoyerGlisserReserve();
+    }
+
+});
+
+
+// Actualiser les Post-it avec leurs poignées
+
+derniereSignatureReserve = null;
+
+afficherTachesReserve();
 
 actualiserReserveVisible();
