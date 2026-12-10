@@ -2799,3 +2799,133 @@ db.auth.onAuthStateChange((event, session) => {
         fermerChoixPorteeRdv();
     }
 });
+
+// MON ESSENTIEL
+// Suppression des séries de rendez-vous
+
+async function supprimerSerieRdv(rdv, portee) {
+
+    if (suppressionRdvEnCours) return;
+
+    const dateAffichee = new Date(
+        rdv.appointment_date + "T12:00:00"
+    ).toLocaleDateString("fr-FR");
+
+    const messageConfirmation =
+        portee === "tous"
+
+        ? 'Supprimer toute la série "' +
+          rdv.title +
+          '" ?\n\nTous les rendez-vous, même passés, seront supprimés définitivement.'
+
+        : 'Supprimer le rendez-vous du ' +
+          dateAffichee +
+          ' et tous les suivants ?\n\nLes rendez-vous précédents seront conservés.';
+
+    if (!window.confirm(messageConfirmation)) {
+        return;
+    }
+
+    suppressionRdvEnCours = true;
+
+    const bouton = document.getElementById(
+        "continuer-portee-rdv"
+    );
+
+    const annuler = document.getElementById(
+        "annuler-portee-rdv"
+    );
+
+    const message = document.getElementById(
+        "message-portee-rdv"
+    );
+
+    bouton.disabled = true;
+    annuler.disabled = true;
+
+    bouton.textContent = "Suppression...";
+    message.textContent = "";
+
+    try {
+
+        const session = await sessionActive();
+
+        if (!session) {
+            throw new Error("Session expirée");
+        }
+
+        const { error } = await db.rpc(
+            "supprimer_serie_rdv",
+            {
+
+                p_series_id: rdv.series_id,
+
+                p_date: rdv.original_date,
+
+                p_portee: portee
+
+            }
+        );
+
+        if (error) throw error;
+
+        fermerChoixPorteeRdv();
+
+        await chargerAgenda();
+
+        document.getElementById("message-agenda")
+            .textContent =
+                portee === "tous"
+
+                ? "La série a été supprimée."
+
+                : "Ce rendez-vous et les suivants ont été supprimés.";
+
+    } catch (error) {
+
+        console.error(error);
+
+        message.textContent =
+            "Impossible de supprimer les rendez-vous. Réessaie.";
+
+    } finally {
+
+        suppressionRdvEnCours = false;
+
+        bouton.disabled = false;
+        annuler.disabled = false;
+
+        bouton.textContent = "Continuer";
+    }
+}
+
+
+// Activer les nouvelles options de suppression
+
+formulairePorteeRdv.addEventListener(
+    "submit",
+    async event => {
+
+        if (!choixRdvActif) return;
+
+        const portee =
+            formulairePorteeRdv.querySelector(
+                'input[name="portee-rdv"]:checked'
+            ).value;
+
+        const { rdv, action } = choixRdvActif;
+
+        if (
+            action !== "supprimer" ||
+            portee === "unique"
+        ) return;
+
+        event.preventDefault();
+
+        event.stopImmediatePropagation();
+
+        await supprimerSerieRdv(rdv, portee);
+
+    },
+    true
+);
