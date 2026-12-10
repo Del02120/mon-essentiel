@@ -1749,3 +1749,389 @@ if (
 
     chargerAgenda();
 }
+
+// MON ESSENTIEL
+// Modification et suppression des rendez-vous simples
+
+const styleActionsRdv = document.createElement("style");
+
+styleActionsRdv.textContent = `
+
+    .actions-rdv-agenda {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 6px;
+    }
+
+    .actions-rdv-agenda button {
+        background: transparent;
+        border: none;
+        color: #65564A;
+        font-size: 19px;
+        padding: 5px 8px;
+        border-radius: 6px;
+        cursor: pointer;
+    }
+
+    .actions-rdv-agenda button:hover {
+        background: rgba(255,255,255,0.5);
+    }
+
+    .actions-rdv-agenda button:disabled {
+        opacity: 0.4;
+    }
+
+`;
+
+document.head.appendChild(styleActionsRdv);
+
+
+// Variables de modification
+
+let rdvEnModification = null;
+let suppressionRdvEnCours = false;
+
+
+// Réinitialiser le formulaire lors d'un nouvel ajout
+
+boutonAjouterRdv.addEventListener("click", () => {
+
+    rdvEnModification = null;
+
+    frequenceRdv.disabled = false;
+});
+
+
+// Ouvrir un rendez-vous existant
+
+function modifierRdvSimple(rdv) {
+
+    ouvrirRdv();
+
+    rdvEnModification = rdv;
+
+    document.getElementById("titre-formulaire-rdv")
+        .textContent = "Modifier mon rendez-vous";
+
+    document.getElementById("rdv-titre")
+        .value = rdv.title;
+
+    document.getElementById("rdv-date")
+        .value = rdv.appointment_date;
+
+    document.getElementById("rdv-heure")
+        .value = rdv.appointment_time?.slice(0, 5) || "";
+
+    document.getElementById("rdv-activite")
+        .value = rdv.category || "";
+
+    document.getElementById("rdv-lieu")
+        .value = rdv.location || "";
+
+    document.getElementById("rdv-notes")
+        .value = rdv.notes || "";
+
+    frequenceRdv.value = "none";
+
+    frequenceRdv.disabled = true;
+
+    actualiserOptionsRdv();
+}
+
+
+// Annuler la modification
+
+document.getElementById("annuler-rdv")
+    .addEventListener("click", () => {
+
+        if (enregistrementRdvEnCours) return;
+
+        rdvEnModification = null;
+
+        frequenceRdv.disabled = false;
+    });
+
+
+// Enregistrer les modifications
+
+formulaireRdv.addEventListener("submit", async event => {
+
+    if (!rdvEnModification) return;
+
+    event.preventDefault();
+
+    event.stopImmediatePropagation();
+
+    if (enregistrementRdvEnCours) return;
+
+    const rdv = rdvEnModification;
+
+    const bouton = document.getElementById(
+        "enregistrer-rdv"
+    );
+
+    const annuler = document.getElementById(
+        "annuler-rdv"
+    );
+
+    const message = document.getElementById(
+        "message-formulaire-rdv"
+    );
+
+    const titre = document.getElementById(
+        "rdv-titre"
+    ).value.trim();
+
+    const date = document.getElementById(
+        "rdv-date"
+    ).value;
+
+    if (!titre || !date) {
+
+        message.textContent =
+            "Indique un intitulé et une date.";
+
+        return;
+    }
+
+    const valeurs = {
+
+        title: titre,
+
+        appointment_date: date,
+
+        appointment_time:
+            document.getElementById("rdv-heure").value
+            || null,
+
+        category:
+            document.getElementById("rdv-activite").value
+            || null,
+
+        location:
+            document.getElementById("rdv-lieu")
+                .value.trim(),
+
+        notes:
+            document.getElementById("rdv-notes")
+                .value.trim(),
+
+        updated_at: new Date().toISOString()
+    };
+
+    enregistrementRdvEnCours = true;
+
+    bouton.disabled = true;
+    annuler.disabled = true;
+
+    bouton.textContent = "Enregistrement...";
+
+    message.textContent = "";
+
+    try {
+
+        const session = await sessionActive();
+
+        if (!session) {
+            throw new Error("Session expirée");
+        }
+
+        const { error } = await db
+            .from("appointments")
+            .update(valeurs)
+            .eq("id", rdv.id)
+            .eq("user_id", session.user.id)
+            .select("id")
+            .single();
+
+        if (error) throw error;
+
+        fenetreRdv.hidden = true;
+
+        formulaireRdv.reset();
+
+        rdvEnModification = null;
+
+        frequenceRdv.disabled = false;
+
+        jourSelectionneAgenda = date;
+
+        const nouvelleDate = new Date(
+            date + "T12:00:00"
+        );
+
+        moisAgenda = new Date(
+            nouvelleDate.getFullYear(),
+            nouvelleDate.getMonth(),
+            1
+        );
+
+        await chargerAgenda();
+
+    } catch (error) {
+
+        console.error(error);
+
+        message.textContent =
+            "Impossible de modifier le rendez-vous.";
+
+    } finally {
+
+        enregistrementRdvEnCours = false;
+
+        bouton.disabled = false;
+        annuler.disabled = false;
+
+        bouton.textContent = "Enregistrer";
+    }
+
+}, true);
+
+
+// Supprimer un rendez-vous simple
+
+async function supprimerRdvSimple(rdv, bouton) {
+
+    if (suppressionRdvEnCours) return;
+
+    const confirmation = window.confirm(
+        'Supprimer le rendez-vous "' +
+        rdv.title +
+        '" ?'
+    );
+
+    if (!confirmation) return;
+
+    suppressionRdvEnCours = true;
+
+    bouton.disabled = true;
+
+    const message = document.getElementById(
+        "message-agenda"
+    );
+
+    try {
+
+        const session = await sessionActive();
+
+        if (!session) {
+            throw new Error("Session expirée");
+        }
+
+        const { error } = await db
+            .from("appointments")
+            .delete()
+            .eq("id", rdv.id)
+            .eq("user_id", session.user.id)
+            .select("id")
+            .single();
+
+        if (error) throw error;
+
+        await chargerAgenda();
+
+    } catch (error) {
+
+        console.error(error);
+
+        message.textContent =
+            "Impossible de supprimer le rendez-vous.";
+
+    } finally {
+
+        suppressionRdvEnCours = false;
+
+        bouton.disabled = false;
+    }
+}
+
+
+// Ajouter les boutons aux rendez-vous simples
+
+function installerActionsRdv() {
+
+    document.querySelectorAll(
+        "#liste-rdv-agenda .rdv-agenda"
+    ).forEach(carte => {
+
+        if (
+            carte.querySelector(".actions-rdv-agenda")
+        ) return;
+
+        const rdv = rendezVousAgenda.find(
+            element =>
+                element.id === carte.dataset.rdvId
+        );
+
+        if (!rdv || rdv.recurring) return;
+
+        const actions = document.createElement("div");
+
+        actions.className = "actions-rdv-agenda";
+
+        const modifier = document.createElement("button");
+
+        modifier.type = "button";
+        modifier.textContent = "✎";
+        modifier.title = "Modifier le rendez-vous";
+
+        modifier.setAttribute(
+            "aria-label",
+            "Modifier " + rdv.title
+        );
+
+        modifier.addEventListener("click", () => {
+
+            modifierRdvSimple(rdv);
+        });
+
+        const supprimer = document.createElement("button");
+
+        supprimer.type = "button";
+        supprimer.textContent = "🗑";
+        supprimer.title = "Supprimer le rendez-vous";
+
+        supprimer.setAttribute(
+            "aria-label",
+            "Supprimer " + rdv.title
+        );
+
+        supprimer.addEventListener("click", () => {
+
+            supprimerRdvSimple(rdv, supprimer);
+        });
+
+        actions.append(modifier, supprimer);
+
+        carte.appendChild(actions);
+    });
+}
+
+
+// Intégrer les actions à l'affichage de l'agenda
+
+const afficherDetailAgendaAvantActions =
+    afficherDetailAgenda;
+
+afficherDetailAgenda = function() {
+
+    afficherDetailAgendaAvantActions();
+
+    installerActionsRdv();
+};
+
+
+// Réinitialiser à la déconnexion
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (!session) {
+
+        rdvEnModification = null;
+
+        frequenceRdv.disabled = false;
+    }
+});
+
+installerActionsRdv();
