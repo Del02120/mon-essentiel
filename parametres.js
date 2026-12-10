@@ -1,7 +1,7 @@
 
 // ==================================================
-// MON ESSENTIEL — PARAMETRES ET PERSONNALISATION
-// ETAPE 1 : INTERFACE
+// MON ESSENTIEL — PARAMETRES
+// INTERFACE SIMPLIFIEE
 // ==================================================
 
 const pageParametres = document.getElementById("parametres");
@@ -13,6 +13,18 @@ const styleParametres = document.createElement("style");
 
 styleParametres.textContent = `
 
+    .sous-titre-parametres {
+        font-size: 14px;
+        font-weight: 500;
+        color: #89796B;
+        margin: 20px 0 10px;
+    }
+    .ligne-semaine-parametres svg,
+    .ligne-activite-parametres svg {
+        width: 24px;
+        height: 24px;
+        flex-shrink: 0;
+    }
     .entete-parametres {
 
         margin-bottom: 24px;
@@ -33,7 +45,7 @@ styleParametres.textContent = `
     .grille-parametres {
 
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: 1fr;
         align-items: start;
         gap: 18px;
     }
@@ -328,67 +340,15 @@ pageParametres.innerHTML = `
     <div class="grille-parametres">
 
         <section class="rubrique-parametres">
-
             <div class="titre-rubrique-parametres">
-
                 ${iconeParametres("palette", 24)}
-
-                <h3>Mes activités</h3>
-
-                <button type="button"
-                        id="ajouter-activite-parametres"
-                        class="bouton-parametres"
-                        title="Ajouter une activité"
-                        aria-label="Ajouter une activité">
-
-                    ${iconeParametres("ajouter")}
-
-                </button>
-
+                <h3>Mon organisation</h3>
             </div>
-
+            <h4 class="sous-titre-parametres">Mes activités</h4>
             <div id="liste-activites-parametres"></div>
-
-            <p class="precision-parametres">
-
-                Personnalise les activités et les couleurs
-                de ton quotidien.
-
-            </p>
-
-        </section>
-
-
-        <section class="rubrique-parametres">
-
-            <div class="titre-rubrique-parametres">
-
-                ${iconeParametres("calendrier", 24)}
-
-                <h3>Mes types de semaines</h3>
-
-                <button type="button"
-                        id="ajouter-semaine-parametres"
-                        class="bouton-parametres"
-                        title="Ajouter un type de semaine"
-                        aria-label="Ajouter un type de semaine">
-
-                    ${iconeParametres("ajouter")}
-
-                </button>
-
-            </div>
-
+            <h4 class="sous-titre-parametres">Mes types de semaines</h4>
             <div id="liste-semaines-parametres"></div>
-
-            <p class="precision-parametres">
-
-                Adapte tes semaines à ton organisation.
-
-            </p>
-
         </section>
-
 
         <section class="rubrique-parametres">
 
@@ -400,7 +360,7 @@ pageParametres.innerHTML = `
 
             </div>
 
-            <div class="action-parametres">
+            <div class="action-parametres" style="cursor: default;">
 
                 ${iconeParametres("synchroniser")}
 
@@ -520,24 +480,6 @@ function afficherActivitesParametres() {
 
             <span class="nom-element-parametres"></span>
 
-            <button type="button"
-                    class="bouton-parametres"
-                    title="Modifier cette activité"
-                    aria-label="Modifier cette activité">
-
-                ${iconeParametres("modifier", 18)}
-
-            </button>
-
-            <button type="button"
-                    class="bouton-parametres"
-                    title="Réorganiser"
-                    aria-label="Réorganiser">
-
-                ${iconeParametres("deplacer", 18)}
-
-            </button>
-
         `;
 
 
@@ -569,7 +511,7 @@ function afficherSemainesParametres() {
     listeSemainesParametres.replaceChildren();
 
 
-    for (const [nom, icone] of Object.entries(typesSemaines)) {
+    for (const nom of Object.keys(typesSemaines)) {
 
         if (nom === "À définir") continue;
 
@@ -581,18 +523,9 @@ function afficherSemainesParametres() {
 
         ligne.innerHTML = `
 
-            ${iconeParametres("calendrier")}
+            ${iconeTypeSemaine(nom)}
 
             <span class="nom-element-parametres"></span>
-
-            <button type="button"
-                    class="bouton-parametres"
-                    title="Modifier ce type de semaine"
-                    aria-label="Modifier ce type de semaine">
-
-                ${iconeParametres("modifier", 18)}
-
-            </button>
 
         `;
 
@@ -675,4 +608,3 @@ afficherActivitesParametres();
 afficherSemainesParametres();
 
 afficherCompteParametres();
-
