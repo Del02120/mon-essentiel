@@ -3356,3 +3356,530 @@ db.auth.onAuthStateChange((event, session) => {
         frequenceRdv.disabled = false;
     }
 });
+
+// MON ESSENTIEL
+// Gestion des types de semaines
+
+const typesSemaines = {
+
+    "Maison & réseaux": "house",
+
+    "Tournage": "video",
+
+    "Maison & préparation vidéo": "clipboard",
+
+    "Congés": "sun",
+
+    "Autre": "calendar",
+
+    "À définir": "help"
+};
+
+
+// Pictogrammes
+
+const pictogrammesSemaines = {
+
+    house: '<path d="M3 10L12 3L21 10V21H15V14H9V21H3Z"/>',
+
+    video: '<rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10L22 6V18L16 14"/>',
+
+    clipboard: '<rect x="5" y="4" width="14" height="18" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M9 11H15M9 15H15M9 19H13"/>',
+
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2V5M12 19V22M2 12H5M19 12H22M5 5L7 7M17 17L19 19M5 19L7 17M17 7L19 5"/>',
+
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2V8M17 2V8M3 10H21M7 14H9M12 14H14M7 17H9"/>',
+
+    help: '<circle cx="12" cy="12" r="10"/><path d="M9 8C9 4 16 4 16 8C16 11 12 11 12 14M12 17H12.01"/>'
+};
+
+
+function iconeTypeSemaine(type) {
+
+    const nom =
+        typesSemaines[type] || "help";
+
+    return `
+        <svg width="36"
+             height="36"
+             viewBox="0 0 24 24"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="1.5"
+             stroke-linecap="round"
+             stroke-linejoin="round"
+             aria-hidden="true">
+
+            ${pictogrammesSemaines[nom]}
+
+        </svg>
+    `;
+}
+
+
+// Présentation des bandeaux
+
+const styleTypesSemaines =
+    document.createElement("style");
+
+styleTypesSemaines.textContent = `
+
+    .bandeau-type-semaine {
+
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        padding: 18px;
+        border-radius: 12px;
+        background: #343231;
+        color: #FFFFFF;
+        text-align: left;
+        margin: 15px 0;
+    }
+
+    .bandeau-type-semaine.non-definie {
+
+        background: #E8DED0;
+        color: #65564A;
+    }
+
+    .icone-type-semaine {
+
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 42px;
+    }
+
+    .contenu-type-semaine {
+
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .label-type-semaine {
+
+        font-size: 10px;
+        letter-spacing: 1.8px;
+        opacity: 0.75;
+        margin-bottom: 5px;
+    }
+
+    .titre-type-semaine {
+
+        font-size: 19px;
+        font-weight: 500;
+    }
+
+    .precision-type-semaine {
+
+        font-size: 13px;
+        opacity: 0.85;
+        margin-top: 5px;
+        white-space: pre-wrap;
+    }
+
+    .modifier-type-semaine {
+
+        border: none;
+        background: transparent;
+        color: inherit;
+        font-size: 23px;
+        cursor: pointer;
+        padding: 8px;
+    }
+
+    .formulaire-rdv select,
+    .formulaire-rdv textarea {
+
+        width: 100%;
+        box-sizing: border-box;
+        border: 1px solid #E8DED0;
+        border-radius: 9px;
+        padding: 12px;
+        background: #FAF8F3;
+        color: #65564A;
+        font-family: inherit;
+        font-size: 16px;
+        margin-bottom: 18px;
+    }
+
+`;
+
+document.head.appendChild(styleTypesSemaines);
+
+
+// Créer un bandeau réutilisable
+
+function afficherBandeauSemaine(
+    conteneur,
+    semaine,
+    action = null
+) {
+
+    const type =
+        semaine?.week_type || "À définir";
+
+    const precision =
+        semaine?.notes || "";
+
+    conteneur.replaceChildren();
+
+    conteneur.classList.add(
+        "bandeau-type-semaine"
+    );
+
+    conteneur.classList.toggle(
+        "non-definie",
+        type === "À définir"
+    );
+
+    const icone = document.createElement("div");
+
+    icone.className = "icone-type-semaine";
+
+    icone.innerHTML = iconeTypeSemaine(type);
+
+    const contenu = document.createElement("div");
+
+    contenu.className = "contenu-type-semaine";
+
+    const label = document.createElement("div");
+
+    label.className = "label-type-semaine";
+    label.textContent = "MA SEMAINE";
+
+    const titre = document.createElement("div");
+
+    titre.className = "titre-type-semaine";
+    titre.textContent = type;
+
+    contenu.append(label, titre);
+
+    if (precision) {
+
+        const detail = document.createElement("div");
+
+        detail.className = "precision-type-semaine";
+
+        detail.textContent = precision;
+
+        contenu.appendChild(detail);
+    }
+
+    conteneur.append(icone, contenu);
+
+    if (action) {
+
+        const bouton = document.createElement("button");
+
+        bouton.type = "button";
+
+        bouton.className = "modifier-type-semaine";
+
+        bouton.textContent = "✎";
+
+        bouton.title = "Modifier le type de semaine";
+
+        bouton.setAttribute(
+            "aria-label",
+            "Modifier le type de semaine"
+        );
+
+        bouton.addEventListener("click", action);
+
+        conteneur.appendChild(bouton);
+    }
+}
+
+
+// Créer la fenêtre de modification
+
+const fenetreTypeSemaine =
+    document.createElement("div");
+
+fenetreTypeSemaine.className = "fenetre-rdv";
+
+fenetreTypeSemaine.hidden = true;
+
+fenetreTypeSemaine.innerHTML = `
+
+    <form id="formulaire-type-semaine"
+          class="formulaire-rdv">
+
+        <h2>Ma semaine</h2>
+
+        <p id="periode-type-semaine"
+           class="description-portee-rdv"></p>
+
+        <label for="choix-type-semaine">
+            Type de semaine
+        </label>
+
+        <select id="choix-type-semaine">
+
+            ${Object.keys(typesSemaines).map(
+                type =>
+                    '<option value="' +
+                    type +
+                    '">' +
+                    type +
+                    '</option>'
+            ).join("")}
+
+        </select>
+
+        <label for="precision-semaine">
+            Précision facultative
+        </label>
+
+        <textarea id="precision-semaine"
+                  rows="3"
+                  placeholder="Une précision sur ma semaine..."></textarea>
+
+        <p id="message-type-semaine"
+           class="message-formulaire-rdv"
+           role="status"></p>
+
+        <div class="actions-formulaire-rdv">
+
+            <button type="button"
+                    id="annuler-type-semaine"
+                    class="annuler-rdv">
+                Annuler
+            </button>
+
+            <button type="submit"
+                    id="enregistrer-type-semaine"
+                    class="enregistrer-rdv">
+                Enregistrer
+            </button>
+
+        </div>
+
+    </form>
+
+`;
+
+document.body.appendChild(fenetreTypeSemaine);
+
+
+let semaineEnModification = null;
+
+let enregistrementSemaineEnCours = false;
+
+
+// Ouvrir la fenêtre
+
+function ouvrirTypeSemaine(lundi) {
+
+    if (enregistrementSemaineEnCours) return;
+
+    semaineEnModification = lundi;
+
+    const semaine = semainesAgenda.find(
+        element => element.week_start === lundi
+    );
+
+    const dimanche = ajouterJoursPlanning(lundi, 6);
+
+    const formatDate = date =>
+        new Date(date + "T12:00:00")
+            .toLocaleDateString("fr-FR", {
+
+                day: "numeric",
+                month: "long",
+                year: "numeric"
+            });
+
+    document.getElementById("periode-type-semaine")
+        .textContent =
+            "Du " +
+            formatDate(lundi) +
+            " au " +
+            formatDate(dimanche);
+
+    document.getElementById("choix-type-semaine")
+        .value = semaine?.week_type || "À définir";
+
+    document.getElementById("precision-semaine")
+        .value = semaine?.notes || "";
+
+    document.getElementById("message-type-semaine")
+        .textContent = "";
+
+    fenetreTypeSemaine.hidden = false;
+}
+
+
+// Fermer la fenêtre
+
+document.getElementById("annuler-type-semaine")
+    .addEventListener("click", () => {
+
+        if (enregistrementSemaineEnCours) return;
+
+        fenetreTypeSemaine.hidden = true;
+
+        semaineEnModification = null;
+    });
+
+
+// Enregistrer dans Supabase
+
+document.getElementById("formulaire-type-semaine")
+    .addEventListener("submit", async event => {
+
+        event.preventDefault();
+
+        if (
+            enregistrementSemaineEnCours ||
+            !semaineEnModification
+        ) return;
+
+        const lundi = semaineEnModification;
+
+        const type = document.getElementById(
+            "choix-type-semaine"
+        ).value;
+
+        const precision = document.getElementById(
+            "precision-semaine"
+        ).value.trim();
+
+        const bouton = document.getElementById(
+            "enregistrer-type-semaine"
+        );
+
+        const annuler = document.getElementById(
+            "annuler-type-semaine"
+        );
+
+        const message = document.getElementById(
+            "message-type-semaine"
+        );
+
+        enregistrementSemaineEnCours = true;
+
+        bouton.disabled = true;
+        annuler.disabled = true;
+
+        bouton.textContent = "Enregistrement...";
+
+        message.textContent = "";
+
+        try {
+
+            const session = await sessionActive();
+
+            if (!session) {
+                throw new Error("Session expirée");
+            }
+
+            const { error } = await db
+                .from("weeks")
+                .upsert({
+
+                    user_id: session.user.id,
+
+                    week_start: lundi,
+
+                    week_type: type,
+
+                    notes: precision,
+
+                    updated_at: new Date().toISOString()
+
+                }, {
+
+                    onConflict: "user_id,week_start"
+
+                })
+                .select("id")
+                .single();
+
+            if (error) throw error;
+
+            fenetreTypeSemaine.hidden = true;
+
+            semaineEnModification = null;
+
+            await chargerAgenda();
+
+        } catch (error) {
+
+            console.error(error);
+
+            message.textContent =
+                "Impossible d'enregistrer la semaine.";
+
+        } finally {
+
+            enregistrementSemaineEnCours = false;
+
+            bouton.disabled = false;
+            annuler.disabled = false;
+
+            bouton.textContent = "Enregistrer";
+        }
+    });
+
+
+// Intégrer le bandeau dans l'agenda
+
+const ancienBandeauAgenda =
+    document.querySelector("#agenda .semaine-agenda");
+
+const nouveauBandeauAgenda =
+    document.createElement("div");
+
+ancienBandeauAgenda.after(nouveauBandeauAgenda);
+
+ancienBandeauAgenda.hidden = true;
+
+
+function actualiserTypeSemaineAgenda() {
+
+    const lundi = debutSemaine(
+        jourSelectionneAgenda
+    );
+
+    const semaine = semainesAgenda.find(
+        element => element.week_start === lundi
+    );
+
+    afficherBandeauSemaine(
+
+        nouveauBandeauAgenda,
+
+        semaine,
+
+        () => ouvrirTypeSemaine(lundi)
+    );
+}
+
+
+const afficherDetailAvantTypeSemaine =
+    afficherDetailAgenda;
+
+afficherDetailAgenda = function() {
+
+    afficherDetailAvantTypeSemaine();
+
+    actualiserTypeSemaineAgenda();
+};
+
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (!session) {
+
+        fenetreTypeSemaine.hidden = true;
+
+        semaineEnModification = null;
+    }
+});
+
+actualiserTypeSemaineAgenda();
