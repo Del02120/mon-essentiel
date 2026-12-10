@@ -1002,3 +1002,774 @@ db.auth.onAuthStateChange((event, session) => {
     if (!session) fermerRoutine();
 
 });
+
+// ENREGISTREMENT ET AFFICHAGE DES ROUTINES
+
+
+let routinesEnregistrees = [];
+
+let numeroChargementRoutines = 0;
+
+let derniereSignatureRoutines = null;
+
+let enregistrementRoutineEnCours = false;
+
+
+// Présentation des routines enregistrées
+
+const styleListeRoutines =
+    document.createElement("style");
+
+styleListeRoutines.textContent = `
+
+    .ligne-routine {
+
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 13px 0;
+        color: #65564A;
+    }
+
+    .ligne-routine + .ligne-routine {
+
+        border-top: 1px solid #E8DED0;
+    }
+
+    .ligne-routine:first-child {
+
+        padding-top: 0;
+    }
+
+    .ligne-routine:last-child {
+
+        padding-bottom: 0;
+    }
+
+    .contenu-ligne-routine {
+
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .titre-ligne-routine {
+
+        font-size: 15px;
+        font-weight: 500;
+        margin-bottom: 5px;
+    }
+
+    .frequence-ligne-routine {
+
+        color: #89796B;
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+    .notes-ligne-routine {
+
+        color: #89796B;
+        font-size: 12px;
+        margin-top: 6px;
+        white-space: pre-wrap;
+    }
+
+    .routine-suspendue {
+
+        opacity: 0.55;
+    }
+
+    .statut-routine {
+
+        font-size: 11px;
+        color: #89796B;
+        margin-top: 5px;
+    }
+
+`;
+
+document.head.appendChild(
+    styleListeRoutines
+);
+
+
+// Traduire la fréquence en texte lisible
+
+function descriptionFrequenceRoutine(routine) {
+
+    const nomsJours = [
+
+        "Lundi",
+        "Mardi",
+        "Mercredi",
+        "Jeudi",
+        "Vendredi",
+        "Samedi",
+        "Dimanche"
+
+    ];
+
+    const jours = (routine.weekdays || [])
+
+        .slice()
+
+        .sort((a, b) => a - b)
+
+        .map(jour => nomsJours[jour - 1])
+
+        .filter(Boolean)
+
+        .join(" · ");
+
+
+    let description = "";
+
+
+    if (routine.frequency === "daily") {
+
+        description = "Tous les jours";
+
+    } else if (routine.frequency === "weekly") {
+
+        description = jours || "Chaque semaine";
+
+    } else if (routine.frequency === "week_type") {
+
+        description = routine.week_type || "";
+
+        description += jours
+
+            ? " — " + jours
+
+            : " — Dans la réserve";
+    }
+
+
+    if (routine.routine_time) {
+
+        description += " · " +
+
+            routine.routine_time
+
+                .slice(0, 5)
+
+                .replace(":", "h");
+    }
+
+
+    return description;
+}
+
+
+// Créer une ligne de routine
+
+function creerLigneRoutine(routine) {
+
+    const ligne =
+        document.createElement("div");
+
+    ligne.className = "ligne-routine";
+
+    ligne.dataset.routineId = routine.id;
+
+
+    if (!routine.active) {
+
+        ligne.classList.add(
+            "routine-suspendue"
+        );
+    }
+
+
+    const contenu =
+        document.createElement("div");
+
+    contenu.className =
+        "contenu-ligne-routine";
+
+
+    const titre =
+        document.createElement("div");
+
+    titre.className =
+        "titre-ligne-routine";
+
+    titre.textContent = routine.title;
+
+
+    const frequence =
+        document.createElement("div");
+
+    frequence.className =
+        "frequence-ligne-routine";
+
+    frequence.textContent =
+        descriptionFrequenceRoutine(routine);
+
+
+    contenu.append(titre, frequence);
+
+
+    if (routine.notes) {
+
+        const notes =
+            document.createElement("div");
+
+        notes.className =
+            "notes-ligne-routine";
+
+        notes.textContent = routine.notes;
+
+        contenu.appendChild(notes);
+    }
+
+
+    if (!routine.active) {
+
+        const statut =
+            document.createElement("div");
+
+        statut.className = "statut-routine";
+
+        statut.textContent = "En pause";
+
+        contenu.appendChild(statut);
+    }
+
+
+    ligne.appendChild(contenu);
+
+    return ligne;
+}
+
+
+// Remplir les rubriques existantes
+
+function afficherRoutinesEnregistrees() {
+
+    const positionVerticale = window.scrollY;
+
+    listeRoutines.querySelectorAll(
+        ".rubrique-routines"
+    ).forEach(rubrique => {
+
+        const activite =
+            rubrique.dataset.activite;
+
+        const routines =
+            routinesEnregistrees.filter(
+
+                routine =>
+                    routine.category === activite
+
+            );
+
+
+        const compteur = rubrique.querySelector(
+            ".compteur-routines"
+        );
+
+        compteur.textContent =
+
+            routines.length +
+
+            (routines.length > 1
+
+                ? " routines"
+
+                : " routine");
+
+
+        const contenu = rubrique.querySelector(
+            ".contenu-activite-routines"
+        );
+
+        contenu.replaceChildren();
+
+
+        if (routines.length === 0) {
+
+            const texte =
+                document.createElement("p");
+
+            texte.className = "routine-vide";
+
+            texte.textContent =
+                "Aucune routine pour cette activité.";
+
+            contenu.appendChild(texte);
+
+        } else {
+
+            routines.forEach(routine => {
+
+                contenu.appendChild(
+                    creerLigneRoutine(routine)
+                );
+
+            });
+        }
+
+    });
+
+
+    if (pageRoutines.classList.contains("active")) {
+
+        window.scrollTo(
+            window.scrollX,
+            positionVerticale
+        );
+    }
+}
+
+
+// Charger les routines depuis Supabase
+
+async function chargerRoutines() {
+
+    const numero = ++numeroChargementRoutines;
+
+    const message = document.getElementById(
+        "message-routines"
+    );
+
+
+    try {
+
+        const session = await sessionActive();
+
+        if (!session) return;
+
+
+        const { data, error } = await db
+
+            .from("routines")
+
+            .select("*")
+
+            .eq("user_id", session.user.id)
+
+            .order("position", {
+                ascending: true
+            })
+
+            .order("created_at", {
+                ascending: true
+            })
+
+            .order("id", {
+                ascending: true
+            });
+
+
+        if (
+            numero !== numeroChargementRoutines ||
+
+            document.getElementById(
+                "espace-application"
+            ).hidden
+
+        ) return;
+
+
+        if (error) throw error;
+
+
+        const nouvellesRoutines = data || [];
+
+
+        const signature = JSON.stringify({
+
+            utilisateur: session.user.id,
+
+            routines: nouvellesRoutines
+
+        });
+
+
+        // Ne pas reconstruire un affichage identique
+
+        if (
+            signature !== derniereSignatureRoutines
+        ) {
+
+            routinesEnregistrees =
+                nouvellesRoutines;
+
+            afficherRoutinesEnregistrees();
+
+            derniereSignatureRoutines =
+                signature;
+        }
+
+
+        if (message.textContent) {
+
+            message.textContent = "";
+        }
+
+
+    } catch (error) {
+
+        if (
+            numero !== numeroChargementRoutines
+        ) return;
+
+        console.error(error);
+
+        message.textContent =
+            "Impossible de charger les routines. Réessaie.";
+    }
+}
+
+
+// Enregistrer une nouvelle routine
+
+formulaireRoutine.addEventListener(
+
+    "submit",
+
+    async event => {
+
+        event.preventDefault();
+
+        event.stopImmediatePropagation();
+
+
+        if (enregistrementRoutineEnCours) return;
+
+
+        const message = document.getElementById(
+            "message-formulaire-routine"
+        );
+
+        message.textContent = "";
+
+
+        const titre = document.getElementById(
+            "routine-titre"
+        ).value.trim();
+
+
+        const activite = activiteRoutine.value;
+
+        const frequence = frequenceRoutine.value;
+
+
+        const jours = frequence === "daily"
+
+            ? []
+
+            : Array.from(
+                joursRoutineSelectionnes
+            ).sort((a, b) => a - b);
+
+
+        const typeSemaine =
+
+            frequence === "week_type"
+
+                ? document.getElementById(
+                    "routine-type-semaine"
+                ).value.trim()
+
+                : null;
+
+
+        const heure = document.getElementById(
+            "routine-heure"
+        ).value || null;
+
+
+        const notes = document.getElementById(
+            "routine-notes"
+        ).value.trim();
+
+
+        // Vérifier les informations
+
+        if (!titre) {
+
+            message.textContent =
+                "Indique le nom de ta routine.";
+
+            return;
+        }
+
+
+        if (
+            frequence === "weekly" &&
+            jours.length === 0
+        ) {
+
+            message.textContent =
+                "Sélectionne au moins un jour.";
+
+            return;
+        }
+
+
+        if (
+            frequence === "week_type" &&
+            !typeSemaine
+        ) {
+
+            message.textContent =
+                "Sélectionne un type de semaine.";
+
+            return;
+        }
+
+
+        const boutonEnregistrer =
+            document.getElementById(
+                "enregistrer-routine"
+            );
+
+        const boutonAnnuler =
+            document.getElementById(
+                "annuler-routine"
+            );
+
+
+        enregistrementRoutineEnCours = true;
+
+        boutonEnregistrer.disabled = true;
+
+        boutonAnnuler.disabled = true;
+
+        boutonEnregistrer.textContent =
+            "Enregistrement…";
+
+
+        try {
+
+            const session = await sessionActive();
+
+            if (!session) {
+
+                throw new Error(
+                    "Session indisponible"
+                );
+            }
+
+
+            const positions =
+                routinesEnregistrees
+
+                    .filter(
+                        r => r.category === activite
+                    )
+
+                    .map(
+                        r => Number(r.position) || 0
+                    );
+
+
+            const position =
+
+                Math.max(-1, ...positions) + 1;
+
+
+            const nouvelleRoutine = {
+
+                user_id: session.user.id,
+
+                title: titre,
+
+                category: activite,
+
+                frequency: frequence,
+
+                weekdays: jours,
+
+                week_type: typeSemaine,
+
+                routine_time: heure,
+
+                notes: notes,
+
+                position: position,
+
+                active: true,
+
+                start_date: dateLocale()
+
+            };
+
+
+            const { error } = await db
+
+                .from("routines")
+
+                .insert(nouvelleRoutine)
+
+                .select("id")
+
+                .single();
+
+
+            if (error) throw error;
+
+
+            // Fermer le formulaire
+
+            fermerRoutine();
+
+
+            // Ouvrir la rubrique correspondante
+
+            rubriquesRoutinesOuvertes.add(
+                activite
+            );
+
+            listeRoutines.querySelectorAll(
+                ".rubrique-routines"
+            ).forEach(rubrique => {
+
+                if (
+                    rubrique.dataset.activite
+                    !== activite
+                ) return;
+
+
+                rubrique.querySelector(
+                    ".contenu-activite-routines"
+                ).hidden = false;
+
+
+                rubrique.querySelector(
+                    ".entete-activite-routines"
+                ).setAttribute(
+                    "aria-expanded",
+                    "true"
+                );
+
+            });
+
+
+            await chargerRoutines();
+
+
+        } catch (error) {
+
+            console.error(error);
+
+            message.textContent =
+                "Impossible d'enregistrer la routine. Réessaie.";
+
+
+        } finally {
+
+            enregistrementRoutineEnCours = false;
+
+            boutonEnregistrer.disabled = false;
+
+            boutonAnnuler.disabled = false;
+
+            boutonEnregistrer.textContent =
+                "Enregistrer";
+        }
+
+    },
+
+    true
+
+);
+
+
+// Actualiser à l'ouverture de l'onglet
+
+document.querySelector(
+    '[data-page="routines"]'
+).addEventListener(
+
+    "click",
+
+    () => chargerRoutines()
+
+);
+
+
+// Synchroniser uniquement lorsque nécessaire
+
+function actualiserRoutinesVisibles() {
+
+    if (
+        document.hidden ||
+
+        document.getElementById(
+            "espace-application"
+        ).hidden ||
+
+        !pageRoutines.classList.contains("active") ||
+
+        !fenetreRoutine.hidden ||
+
+        enregistrementRoutineEnCours
+
+    ) return;
+
+
+    chargerRoutines();
+}
+
+
+window.addEventListener(
+
+    "focus",
+
+    actualiserRoutinesVisibles
+
+);
+
+
+document.addEventListener(
+
+    "visibilitychange",
+
+    actualiserRoutinesVisibles
+
+);
+
+
+setInterval(
+
+    actualiserRoutinesVisibles,
+
+    15000
+
+);
+
+
+// Gérer la connexion et la déconnexion
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (session) {
+
+        setTimeout(
+            actualiserRoutinesVisibles,
+            0
+        );
+
+    } else {
+
+        numeroChargementRoutines++;
+
+        routinesEnregistrees = [];
+
+        derniereSignatureRoutines = null;
+
+        rubriquesRoutinesOuvertes.clear();
+
+        afficherRubriquesRoutines();
+    }
+
+});
+
+
+// Premier chargement
+
+actualiserRoutinesVisibles();
