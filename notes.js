@@ -834,3 +834,923 @@ db.auth.onAuthStateChange((event, session) => {
     }
 
 });
+
+// ==================================================
+// MON ESSENTIEL — MES NOTES
+// ETAPE 2 : ENREGISTREMENT ET GESTION
+// ==================================================
+
+let noteEnModification = null;
+let enregistrementNoteEnCours = false;
+let suppressionNoteEnCours = false;
+let numeroChargementNotes = 0;
+let derniereSignatureNotes = null;
+
+const messageNotes =
+    document.getElementById("message-notes");
+
+const messageFormulaireNote =
+    document.getElementById("message-formulaire-note");
+
+const boutonEnregistrerNote =
+    document.getElementById("enregistrer-note");
+
+const boutonAnnulerNote =
+    document.getElementById("annuler-note");
+
+
+// NORMALISER LA RECHERCHE
+// Recherche insensible aux accents et majuscules
+
+function normaliserRechercheNote(texte) {
+
+    return String(texte || "")
+
+        .normalize("NFD")
+
+        .replace(/[\u0300-\u036f]/g, "")
+
+        .toLowerCase()
+
+        .trim();
+
+}
+
+
+// CREER UN BOUTON D'ACTION
+
+function creerActionNote(icone, titre, action) {
+
+    const bouton = document.createElement("button");
+
+    bouton.type = "button";
+
+    bouton.className = "action-note";
+
+    bouton.title = titre;
+
+    bouton.setAttribute("aria-label", titre);
+
+    bouton.innerHTML = iconeNote(icone, 19);
+
+    bouton.addEventListener("click", action);
+
+    return bouton;
+
+}
+
+
+// CREER UNE CARTE DE NOTE
+
+function creerCarteNote(note) {
+
+    const carte = document.createElement("article");
+
+    carte.className = "carte-note";
+
+    carte.dataset.noteId = note.id;
+
+
+    const titre = document.createElement("h4");
+
+    titre.textContent = note.title;
+
+    carte.appendChild(titre);
+
+
+    if (note.content) {
+
+        const contenu = document.createElement("div");
+
+        contenu.className = "texte-carte-note";
+
+        contenu.textContent = note.content;
+
+        carte.appendChild(contenu);
+
+    }
+
+
+    if (note.target_week) {
+
+        const semaine = document.createElement("div");
+
+        semaine.className = "semaine-carte-note";
+
+        semaine.textContent =
+
+            "Semaine du " +
+
+            formaterDatePlanning(note.target_week) +
+
+            " au " +
+
+            formaterDatePlanning(
+
+                ajouterJoursPlanning(
+
+                    note.target_week, 6
+
+                )
+
+            );
+
+        carte.appendChild(semaine);
+
+    }
+
+
+    const actions = document.createElement("div");
+
+    actions.className = "actions-carte-note";
+
+
+    actions.append(
+
+        creerActionNote(
+
+            "modifier",
+
+            "Modifier cette note",
+
+            () => modifierNote(note)
+
+        ),
+
+        creerActionNote(
+
+            "supprimer",
+
+            "Supprimer cette note",
+
+            () => supprimerNote(note)
+
+        )
+
+    );
+
+
+    carte.appendChild(actions);
+
+    return carte;
+
+}
+
+
+// AFFICHER LES NOTES DANS LES RUBRIQUES
+
+function afficherNotesEnregistrees() {
+
+    const recherche =
+
+        normaliserRechercheNote(rechercheNotes.value);
+
+
+    const notesFiltrees = notesEnregistrees.filter(
+
+        note => normaliserRechercheNote(
+
+            note.title + " " + (note.content || "")
+
+        ).includes(recherche)
+
+    );
+
+
+    afficherRubriquesNotes();
+
+
+    for (const rubrique of listeNotes.querySelectorAll(
+
+        ".rubrique-notes"
+
+    )) {
+
+        const activite = rubrique.dataset.activite;
+
+
+        const notesActivite = notesFiltrees.filter(
+
+            note => note.category === activite
+
+        );
+
+
+        const compteur = rubrique.querySelector(
+
+            ".compteur-notes"
+
+        );
+
+        compteur.textContent = notesActivite.length;
+
+
+        const contenu = rubrique.querySelector(
+
+            ".contenu-activite-notes"
+
+        );
+
+        const entete = rubrique.querySelector(
+
+            ".entete-activite-notes"
+
+        );
+
+
+        contenu.replaceChildren();
+
+
+        // Pendant une recherche, ouvrir les rubriques
+        // contenant des resultats.
+
+        if (recherche) {
+
+            rubrique.hidden = notesActivite.length === 0;
+
+            contenu.hidden = notesActivite.length === 0;
+
+            entete.setAttribute(
+
+                "aria-expanded",
+
+                notesActivite.length > 0
+
+            );
+
+        }
+
+
+        if (notesActivite.length === 0) {
+
+            const vide = document.createElement("p");
+
+            vide.className = "notes-vides";
+
+            vide.textContent =
+
+                "Aucune note pour le moment.";
+
+            contenu.appendChild(vide);
+
+            continue;
+
+        }
+
+
+        const grille = document.createElement("div");
+
+        grille.className = "grille-notes";
+
+
+        for (const note of notesActivite) {
+
+            grille.appendChild(creerCarteNote(note));
+
+        }
+
+
+        contenu.appendChild(grille);
+
+    }
+
+
+    if (recherche && notesFiltrees.length === 0) {
+
+        const vide = document.createElement("p");
+
+        vide.className = "notes-vides";
+
+        vide.textContent =
+
+            "Aucune note ne correspond à ta recherche.";
+
+        listeNotes.appendChild(vide);
+
+    }
+
+}
+
+
+// CHARGER LES NOTES DEPUIS SUPABASE
+
+async function chargerNotes() {
+
+    if (
+
+        enregistrementNoteEnCours ||
+
+        suppressionNoteEnCours ||
+
+        !fenetreNote.hidden
+
+    ) return;
+
+
+    const numero = ++numeroChargementNotes;
+
+
+    try {
+
+        const session = await sessionActive();
+
+        if (!session) return;
+
+
+        const { data, error } = await db
+
+            .from("ideas")
+
+            .select("*")
+
+            .eq("user_id", session.user.id)
+
+            .order("updated_at", {
+
+                ascending: false
+
+            })
+
+            .order("id", {
+
+                ascending: true
+
+            });
+
+
+        if (error) throw error;
+
+
+        if (
+
+            numero !== numeroChargementNotes ||
+
+            document.getElementById(
+
+                "espace-application"
+
+            ).hidden ||
+
+            !fenetreNote.hidden ||
+
+            enregistrementNoteEnCours ||
+
+            suppressionNoteEnCours
+
+        ) return;
+
+
+        const nouvellesNotes = data || [];
+
+        const signature = JSON.stringify(nouvellesNotes);
+
+
+        messageNotes.hidden = true;
+
+
+        // Ne pas reconstruire l'affichage inutilement.
+
+        if (signature === derniereSignatureNotes) return;
+
+
+        derniereSignatureNotes = signature;
+
+        notesEnregistrees = nouvellesNotes;
+
+        afficherNotesEnregistrees();
+
+
+    } catch (error) {
+
+        if (numero !== numeroChargementNotes) return;
+
+        console.error("Chargement des notes :", error);
+
+        messageNotes.textContent =
+
+            "Impossible de charger tes notes. " +
+            "Vérifie ta connexion.";
+
+        messageNotes.hidden = false;
+
+    }
+
+}
+
+
+// ACTIVER LA RECHERCHE
+
+rechercheNotes.addEventListener(
+
+    "input",
+
+    afficherNotesEnregistrees
+
+);
+
+
+// OUVRIR UNE NOUVELLE NOTE
+
+const ouvrirNoteAvantEnregistrement = ouvrirNote;
+
+
+ouvrirNote = function() {
+
+    if (enregistrementNoteEnCours) return;
+
+    noteEnModification = null;
+
+    ouvrirNoteAvantEnregistrement();
+
+    boutonEnregistrerNote.textContent = "Enregistrer";
+
+};
+
+
+// FERMER LE FORMULAIRE
+
+const fermerNoteAvantEnregistrement = fermerNote;
+
+
+fermerNote = function() {
+
+    fermerNoteAvantEnregistrement();
+
+    noteEnModification = null;
+
+};
+
+
+// Remplacer les anciens boutons par des boutons
+// utilisant les nouvelles fonctions.
+
+document.getElementById("ajouter-note")
+
+    .removeEventListener(
+
+        "click",
+
+        ouvrirNoteAvantEnregistrement
+
+    );
+
+
+document.getElementById("ajouter-note")
+
+    .addEventListener("click", () => ouvrirNote());
+
+
+boutonAnnulerNote.removeEventListener(
+
+    "click",
+
+    fermerNoteAvantEnregistrement
+
+);
+
+
+boutonAnnulerNote.addEventListener("click", () => {
+
+    if (!enregistrementNoteEnCours) {
+
+        fermerNote();
+
+    }
+
+});
+
+
+// MODIFIER UNE NOTE EXISTANTE
+
+function modifierNote(note) {
+
+    if (
+
+        enregistrementNoteEnCours ||
+
+        suppressionNoteEnCours
+
+    ) return;
+
+
+    ouvrirNote();
+
+    noteEnModification = { ...note };
+
+
+    document.getElementById(
+
+        "titre-formulaire-note"
+
+    ).textContent = "Modifier ma note";
+
+
+    document.getElementById(
+
+        "note-titre"
+
+    ).value = note.title;
+
+
+    activiteNote.value = note.category;
+
+
+    document.getElementById(
+
+        "note-contenu"
+
+    ).value = note.content || "";
+
+
+    semaineNote.value = note.target_week || "";
+
+
+    actualiserCouleurNote();
+
+    actualiserSemaineNote();
+
+}
+
+
+// ENREGISTRER UNE NOUVELLE NOTE
+// OU MODIFIER UNE NOTE EXISTANTE
+
+formulaireNote.addEventListener(
+
+    "submit",
+
+    async event => {
+
+        event.preventDefault();
+
+        event.stopImmediatePropagation();
+
+
+        if (enregistrementNoteEnCours) return;
+
+
+        const titre = document.getElementById(
+
+            "note-titre"
+
+        ).value.trim();
+
+
+        const activite = activiteNote.value;
+
+
+        const contenu = document.getElementById(
+
+            "note-contenu"
+
+        ).value.trim();
+
+
+        const semaine = semaineNote.value
+
+            ? debutSemaine(semaineNote.value)
+
+            : null;
+
+
+        if (!titre || !activite) {
+
+            messageFormulaireNote.textContent =
+
+                "Indique un titre et une activité.";
+
+            return;
+
+        }
+
+
+        const ancienneNote = noteEnModification;
+
+
+        enregistrementNoteEnCours = true;
+
+        boutonEnregistrerNote.disabled = true;
+
+        boutonAnnulerNote.disabled = true;
+
+        boutonEnregistrerNote.textContent =
+
+            "Enregistrement…";
+
+        messageFormulaireNote.textContent = "";
+
+
+        try {
+
+            const session = await sessionActive();
+
+            if (!session) {
+
+                throw new Error("Session indisponible");
+
+            }
+
+
+            const valeurs = {
+
+                title: titre,
+
+                category: activite,
+
+                content: contenu,
+
+                target_week: semaine,
+
+                note_type: "note",
+
+                updated_at: new Date().toISOString()
+
+            };
+
+
+            let resultat;
+
+
+            if (ancienneNote) {
+
+                resultat = await db
+
+                    .from("ideas")
+
+                    .update(valeurs)
+
+                    .eq("id", ancienneNote.id)
+
+                    .eq("user_id", session.user.id)
+
+                    .eq(
+
+                        "updated_at",
+
+                        ancienneNote.updated_at
+
+                    )
+
+                    .select("id")
+
+                    .single();
+
+            } else {
+
+                resultat = await db
+
+                    .from("ideas")
+
+                    .insert({
+
+                        ...valeurs,
+
+                        user_id: session.user.id
+
+                    })
+
+                    .select("id")
+
+                    .single();
+
+            }
+
+
+            if (resultat.error) throw resultat.error;
+
+
+            rubriquesNotesOuvertes.add(activite);
+
+            rechercheNotes.value = "";
+
+            derniereSignatureNotes = null;
+
+            fermerNote();
+
+
+        } catch (error) {
+
+            console.error(
+
+                "Enregistrement de la note :", error
+
+            );
+
+
+            messageFormulaireNote.textContent =
+
+                "Impossible d'enregistrer cette note. " +
+                "Vérifie ta connexion. Elle a peut-être " +
+                "été modifiée sur un autre appareil.";
+
+
+        } finally {
+
+            enregistrementNoteEnCours = false;
+
+            boutonEnregistrerNote.disabled = false;
+
+            boutonAnnulerNote.disabled = false;
+
+            boutonEnregistrerNote.textContent =
+
+                "Enregistrer";
+
+        }
+
+
+        if (fenetreNote.hidden) {
+
+            await chargerNotes();
+
+        }
+
+    },
+
+    true
+
+);
+
+
+// SUPPRIMER UNE NOTE
+
+async function supprimerNote(note) {
+
+    if (
+
+        suppressionNoteEnCours ||
+
+        enregistrementNoteEnCours
+
+    ) return;
+
+
+    const confirmation = window.confirm(
+
+        "Supprimer définitivement la note « " +
+
+        note.title +
+
+        " » ?"
+
+    );
+
+
+    if (!confirmation) return;
+
+
+    suppressionNoteEnCours = true;
+
+
+    try {
+
+        const session = await sessionActive();
+
+        if (!session) {
+
+            throw new Error("Session indisponible");
+
+        }
+
+
+        const { error } = await db
+
+            .from("ideas")
+
+            .delete()
+
+            .eq("id", note.id)
+
+            .eq("user_id", session.user.id)
+
+            .eq("updated_at", note.updated_at)
+
+            .select("id")
+
+            .single();
+
+
+        if (error) throw error;
+
+
+        derniereSignatureNotes = null;
+
+
+    } catch (error) {
+
+        console.error("Suppression de la note :", error);
+
+        window.alert(
+
+            "Impossible de supprimer cette note. " +
+            "Actualise l'application et réessaie."
+
+        );
+
+
+    } finally {
+
+        suppressionNoteEnCours = false;
+
+    }
+
+
+    await chargerNotes();
+
+}
+
+
+// SYNCHRONISATION ENTRE LES APPAREILS
+
+function actualiserNotesVisibles() {
+
+    if (
+
+        document.hidden ||
+
+        document.getElementById(
+
+            "espace-application"
+
+        ).hidden ||
+
+        !pageNotes.classList.contains("active") ||
+
+        !fenetreNote.hidden ||
+
+        enregistrementNoteEnCours ||
+
+        suppressionNoteEnCours
+
+    ) return;
+
+
+    chargerNotes();
+
+}
+
+
+document.querySelector('[data-page="notes"]')
+
+    .addEventListener("click", () => {
+
+        chargerNotes();
+
+    });
+
+
+window.addEventListener(
+
+    "focus",
+
+    actualiserNotesVisibles
+
+);
+
+
+document.addEventListener(
+
+    "visibilitychange",
+
+    actualiserNotesVisibles
+
+);
+
+
+setInterval(actualiserNotesVisibles, 15000);
+
+
+// GESTION DE LA CONNEXION
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (!session) {
+
+        numeroChargementNotes++;
+
+        derniereSignatureNotes = null;
+
+        notesEnregistrees = [];
+
+        noteEnModification = null;
+
+        rubriquesNotesOuvertes.clear();
+
+        rechercheNotes.value = "";
+
+        fermerNote();
+
+        afficherRubriquesNotes();
+
+        messageNotes.hidden = true;
+
+    } else {
+
+        setTimeout(actualiserNotesVisibles, 0);
+
+    }
+
+});
+
+
+actualiserNotesVisibles();
