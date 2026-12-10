@@ -645,3 +645,573 @@ db.auth.onAuthStateChange((event, session) => {
 });
 
 afficherAgenda();
+
+// MON ESSENTIEL
+// Formulaire des rendez-vous
+
+const styleFormulaireRdv = document.createElement("style");
+
+styleFormulaireRdv.textContent = `
+    .ajouter-rdv-agenda {
+        width: 36px;
+        height: 36px;
+        border: none;
+        border-radius: 50%;
+        background: #65564A;
+        color: white;
+        font-size: 24px;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    .fenetre-rdv {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.35);
+        z-index: 1100;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 15px;
+    }
+
+    .formulaire-rdv {
+        background: #FAF8F3;
+        color: #65564A;
+        border-radius: 18px;
+        padding: 25px;
+        width: 100%;
+        max-width: 450px;
+        max-height: 90dvh;
+        overflow-y: auto;
+        box-sizing: border-box;
+        box-shadow: 0 8px 30px rgba(0,0,0,0.15);
+    }
+
+    .formulaire-rdv h2 {
+        font-size: 25px;
+        margin-top: 0;
+        margin-bottom: 20px;
+    }
+
+    .formulaire-rdv input,
+    .formulaire-rdv select,
+    .formulaire-rdv textarea {
+        width: 100%;
+        box-sizing: border-box;
+        background: white;
+        color: #65564A;
+        border: 1px solid #E8DED0;
+        border-radius: 9px;
+        padding: 12px;
+        font-size: 16px;
+        font-family: inherit;
+        margin-bottom: 18px;
+    }
+
+    .formulaire-rdv textarea {
+        min-height: 65px;
+        resize: vertical;
+    }
+
+    .ligne-date-rdv {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 12px;
+    }
+
+    .bloc-recurrence-rdv {
+        background: #F0E9DF;
+        padding: 14px;
+        border-radius: 10px;
+        margin-bottom: 18px;
+    }
+
+    .bloc-recurrence-rdv select:last-child {
+        margin-bottom: 0;
+    }
+
+    .actions-formulaire-rdv {
+        display: flex;
+        gap: 10px;
+        margin-top: 10px;
+    }
+
+    .actions-formulaire-rdv button {
+        flex: 1;
+        padding: 13px;
+        border: none;
+        border-radius: 9px;
+        font-size: 15px;
+        cursor: pointer;
+    }
+
+    .annuler-rdv {
+        background: #E8DED0;
+        color: #65564A;
+    }
+
+    .enregistrer-rdv {
+        background: #65564A;
+        color: white;
+    }
+
+    .enregistrer-rdv:disabled {
+        opacity: 0.5;
+        cursor: wait;
+    }
+
+    .message-formulaire-rdv {
+        font-size: 13px;
+        color: #A65C5C;
+    }
+
+    @media (max-width: 600px) {
+        .formulaire-rdv {
+            padding: 18px;
+        }
+    }
+`;
+
+document.head.appendChild(styleFormulaireRdv);
+
+
+// Bouton + dans l'agenda
+
+const boutonAjouterRdv = document.createElement("button");
+
+boutonAjouterRdv.type = "button";
+boutonAjouterRdv.className = "ajouter-rdv-agenda";
+boutonAjouterRdv.textContent = "+";
+boutonAjouterRdv.title = "Ajouter un rendez-vous";
+
+boutonAjouterRdv.setAttribute(
+    "aria-label",
+    "Ajouter un rendez-vous"
+);
+
+document.querySelector(".entete-detail-agenda")
+    .appendChild(boutonAjouterRdv);
+
+
+// Création du formulaire
+
+const fenetreRdv = document.createElement("div");
+
+fenetreRdv.className = "fenetre-rdv";
+fenetreRdv.hidden = true;
+
+fenetreRdv.innerHTML = `
+    <form id="formulaire-rdv" class="formulaire-rdv">
+
+        <h2 id="titre-formulaire-rdv">
+            Nouveau rendez-vous
+        </h2>
+
+        <label for="rdv-titre">Intitulé</label>
+
+        <input id="rdv-titre"
+               type="text"
+               placeholder="Mon rendez-vous..."
+               maxlength="200"
+               required>
+
+        <div class="ligne-date-rdv">
+
+            <div>
+                <label for="rdv-date">Date</label>
+
+                <input id="rdv-date"
+                       type="date"
+                       required>
+            </div>
+
+            <div>
+                <label for="rdv-heure">Heure</label>
+
+                <input id="rdv-heure"
+                       type="time">
+            </div>
+
+        </div>
+
+        <label for="rdv-activite">Activité</label>
+
+        <select id="rdv-activite">
+            <option value="">Non précisée</option>
+            <option>Maison</option>
+            <option>SoDelange</option>
+            <option>Coachings</option>
+            <option>Administratif</option>
+            <option>Famille</option>
+            <option>Pour moi</option>
+        </select>
+
+        <div class="bloc-recurrence-rdv">
+
+            <label for="rdv-frequence">
+                Répétition
+            </label>
+
+            <select id="rdv-frequence">
+
+                <option value="none">
+                    Ne pas répéter
+                </option>
+
+                <option value="daily">
+                    Tous les jours
+                </option>
+
+                <option value="weekly">
+                    Toutes les semaines
+                </option>
+
+                <option value="biweekly">
+                    Toutes les deux semaines
+                </option>
+
+                <option value="monthly">
+                    Tous les mois
+                </option>
+
+            </select>
+
+            <div id="options-fin-rdv" hidden>
+
+                <label for="rdv-type-fin">
+                    Fin de la répétition
+                </label>
+
+                <select id="rdv-type-fin">
+
+                    <option value="never">
+                        Sans date de fin
+                    </option>
+
+                    <option value="date">
+                        Jusqu'à une date précise
+                    </option>
+
+                </select>
+
+                <div id="bloc-date-fin-rdv" hidden>
+
+                    <label for="rdv-date-fin">
+                        Date de fin
+                    </label>
+
+                    <input id="rdv-date-fin"
+                           type="date">
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <label for="rdv-lieu">
+            Lieu (facultatif)
+        </label>
+
+        <input id="rdv-lieu"
+               type="text"
+               placeholder="Indiquer le lieu...">
+
+        <label for="rdv-notes">
+            Notes (facultatives)
+        </label>
+
+        <textarea id="rdv-notes"
+                  placeholder="Une précision..."></textarea>
+
+        <p id="message-formulaire-rdv"
+           class="message-formulaire-rdv"
+           role="alert"></p>
+
+        <div class="actions-formulaire-rdv">
+
+            <button type="button"
+                    id="annuler-rdv"
+                    class="annuler-rdv">
+                Annuler
+            </button>
+
+            <button type="submit"
+                    id="enregistrer-rdv"
+                    class="enregistrer-rdv">
+                Enregistrer
+            </button>
+
+        </div>
+
+    </form>
+`;
+
+document.body.appendChild(fenetreRdv);
+
+
+// Variables du formulaire
+
+const formulaireRdv =
+    document.getElementById("formulaire-rdv");
+
+const frequenceRdv =
+    document.getElementById("rdv-frequence");
+
+const typeFinRdv =
+    document.getElementById("rdv-type-fin");
+
+const dateFinRdv =
+    document.getElementById("rdv-date-fin");
+
+let enregistrementRdvEnCours = false;
+
+
+// Afficher les options de récurrence
+
+function actualiserOptionsRdv() {
+
+    const recurrent =
+        frequenceRdv.value !== "none";
+
+    const avecDateFin =
+        recurrent && typeFinRdv.value === "date";
+
+    document.getElementById("options-fin-rdv")
+        .hidden = !recurrent;
+
+    document.getElementById("bloc-date-fin-rdv")
+        .hidden = !avecDateFin;
+
+    dateFinRdv.required = avecDateFin;
+
+    dateFinRdv.min =
+        document.getElementById("rdv-date").value;
+}
+
+frequenceRdv.addEventListener(
+    "change",
+    actualiserOptionsRdv
+);
+
+typeFinRdv.addEventListener(
+    "change",
+    actualiserOptionsRdv
+);
+
+document.getElementById("rdv-date")
+    .addEventListener("change", actualiserOptionsRdv);
+
+
+// Ouvrir et fermer le formulaire
+
+function ouvrirRdv() {
+
+    formulaireRdv.reset();
+
+    document.getElementById("titre-formulaire-rdv")
+        .textContent = "Nouveau rendez-vous";
+
+    document.getElementById("rdv-date")
+        .value = jourSelectionneAgenda;
+
+    document.getElementById("message-formulaire-rdv")
+        .textContent = "";
+
+    actualiserOptionsRdv();
+
+    fenetreRdv.hidden = false;
+
+    document.getElementById("rdv-titre").focus();
+}
+
+function fermerRdv() {
+
+    if (enregistrementRdvEnCours) return;
+
+    fenetreRdv.hidden = true;
+
+    formulaireRdv.reset();
+}
+
+boutonAjouterRdv.addEventListener(
+    "click",
+    ouvrirRdv
+);
+
+document.getElementById("annuler-rdv")
+    .addEventListener("click", fermerRdv);
+
+
+// Enregistrer un rendez-vous
+
+formulaireRdv.addEventListener("submit", async event => {
+
+    event.preventDefault();
+
+    if (enregistrementRdvEnCours) return;
+
+    const bouton =
+        document.getElementById("enregistrer-rdv");
+
+    const annuler =
+        document.getElementById("annuler-rdv");
+
+    const message =
+        document.getElementById("message-formulaire-rdv");
+
+    message.textContent = "";
+
+    const titre =
+        document.getElementById("rdv-titre").value.trim();
+
+    const date =
+        document.getElementById("rdv-date").value;
+
+    const frequence = frequenceRdv.value;
+
+    const fin =
+        frequence !== "none" &&
+        typeFinRdv.value === "date"
+            ? dateFinRdv.value
+            : null;
+
+    if (!titre || !date) {
+
+        message.textContent =
+            "Indique un intitulé et une date.";
+
+        return;
+    }
+
+    if (
+        frequence !== "none" &&
+        typeFinRdv.value === "date" &&
+        (!fin || fin < date)
+    ) {
+
+        message.textContent =
+            "Vérifie la date de fin de la répétition.";
+
+        return;
+    }
+
+    const valeurs = {
+
+        title: titre,
+
+        appointment_time:
+            document.getElementById("rdv-heure").value
+            || null,
+
+        category:
+            document.getElementById("rdv-activite").value
+            || null,
+
+        location:
+            document.getElementById("rdv-lieu").value.trim(),
+
+        notes:
+            document.getElementById("rdv-notes").value.trim()
+    };
+
+    enregistrementRdvEnCours = true;
+
+    bouton.disabled = true;
+    annuler.disabled = true;
+    bouton.textContent = "Enregistrement...";
+
+    try {
+
+        const session = await sessionActive();
+
+        if (!session) {
+            throw new Error("Session expirée");
+        }
+
+        let resultat;
+
+        if (frequence === "none") {
+
+            resultat = await db
+                .from("appointments")
+                .insert({
+                    ...valeurs,
+                    user_id: session.user.id,
+                    appointment_date: date
+                })
+                .select("id")
+                .single();
+
+        } else {
+
+            resultat = await db
+                .from("appointment_series")
+                .insert({
+                    ...valeurs,
+                    user_id: session.user.id,
+                    start_date: date,
+                    end_date: fin,
+                    frequency: frequence
+                })
+                .select("id")
+                .single();
+        }
+
+        if (resultat.error) {
+            throw resultat.error;
+        }
+
+        fenetreRdv.hidden = true;
+
+        formulaireRdv.reset();
+
+        jourSelectionneAgenda = date;
+
+        const dateRdv = new Date(date + "T12:00:00");
+
+        moisAgenda = new Date(
+            dateRdv.getFullYear(),
+            dateRdv.getMonth(),
+            1
+        );
+
+        await chargerAgenda();
+
+        if (frequence !== "none") {
+
+            document.getElementById("message-agenda")
+                .textContent =
+                    "Série enregistrée. Son affichage sera activé à la prochaine étape.";
+        }
+
+    } catch (error) {
+
+        console.error(error);
+
+        message.textContent =
+            "Impossible d'enregistrer le rendez-vous. Réessaie.";
+
+    } finally {
+
+        enregistrementRdvEnCours = false;
+
+        bouton.disabled = false;
+        annuler.disabled = false;
+        bouton.textContent = "Enregistrer";
+    }
+});
+
+
+// Fermer le formulaire à la déconnexion
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (!session) {
+
+        fenetreRdv.hidden = true;
+
+        formulaireRdv.reset();
+    }
+});
