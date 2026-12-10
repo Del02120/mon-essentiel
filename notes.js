@@ -2309,3 +2309,840 @@ db.auth.onAuthStateChange((event, session) => {
 
 
 chargerNotesAgenda();
+
+// ==================================================
+// MON ESSENTIEL — MES NOTES
+// ETAPE 4 : CREER UN POST-IT DEPUIS UNE NOTE
+// ==================================================
+
+let contextePostitDepuisNote = null;
+let creationPostitDepuisNoteEnCours = false;
+
+
+// PRESENTATION
+
+const stylePostitDepuisNote =
+    document.createElement("style");
+
+stylePostitDepuisNote.textContent = `
+
+    .origine-postit-note {
+
+        background: #E8DED0;
+        color: #65564A;
+        border-radius: 9px;
+        padding: 12px;
+        margin-bottom: 18px;
+        font-size: 13px;
+        line-height: 1.5;
+    }
+
+    .destination-postit-note {
+
+        margin-bottom: 18px;
+        color: #65564A;
+    }
+
+    .destination-postit-note label {
+
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-size: 14px;
+        margin-bottom: 12px;
+        cursor: pointer;
+    }
+
+    .destination-postit-note input[type="radio"] {
+
+        width: 18px;
+        height: 18px;
+        margin: 0;
+        accent-color: #65564A;
+        flex-shrink: 0;
+    }
+
+    .precision-postit-note {
+
+        font-size: 12px;
+        line-height: 1.5;
+        color: #89796B;
+        margin: -10px 0 18px;
+    }
+
+    .confirmation-postit-note {
+
+        position: fixed;
+        bottom: 25px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #65564A;
+        color: white;
+        border-radius: 10px;
+        padding: 14px 20px;
+        font-size: 14px;
+        text-align: center;
+        width: max-content;
+        max-width: 85%;
+        box-sizing: border-box;
+        z-index: 2000;
+        box-shadow: 0 4px 15px #00000020;
+    }
+
+`;
+
+document.head.appendChild(stylePostitDepuisNote);
+
+
+// ELEMENTS DU FORMULAIRE EXISTANT
+
+const titrePostitNote =
+    document.getElementById("postit-titre");
+
+const activitePostitNote =
+    document.getElementById("postit-activite");
+
+const datePostitNote =
+    document.getElementById("postit-date");
+
+const heurePostitNote =
+    document.getElementById("postit-time");
+
+const contenuPostitNote =
+    document.getElementById("postit-notes");
+
+const enregistrerPostitNote =
+    document.getElementById("enregistrer-postit");
+
+const annulerPostitNote =
+    document.getElementById("annuler-postit");
+
+const messagePostitNote =
+    document.getElementById("message-formulaire-postit");
+
+const labelDatePostitNote =
+    formulairePostit.querySelector(
+        'label[for="postit-date"]'
+    );
+
+const labelHeurePostitNote =
+    formulairePostit.querySelector(
+        'label[for="postit-time"]'
+    );
+
+const texteInitialLabelDatePostitNote =
+    labelDatePostitNote.textContent;
+
+
+// RAPPEL DE LA CONSERVATION DE LA NOTE
+
+const originePostitNote =
+    document.createElement("div");
+
+originePostitNote.className = "origine-postit-note";
+
+originePostitNote.hidden = true;
+
+originePostitNote.textContent =
+    "Ta note originale sera conservée.";
+
+document.getElementById(
+    "titre-formulaire-postit"
+).after(originePostitNote);
+
+
+// CHOIX DE LA DESTINATION
+
+const destinationPostitNote =
+    document.createElement("div");
+
+destinationPostitNote.className =
+    "destination-postit-note";
+
+destinationPostitNote.hidden = true;
+
+destinationPostitNote.innerHTML = `
+
+    <p>Destination</p>
+
+    <label>
+
+        <input type="radio"
+               name="destination-note-postit"
+               value="jour"
+               checked>
+
+        Un jour précis
+
+    </label>
+
+    <label>
+
+        <input type="radio"
+               name="destination-note-postit"
+               value="reserve">
+
+        La réserve d'une semaine
+
+    </label>
+
+`;
+
+labelDatePostitNote.before(destinationPostitNote);
+
+
+const precisionPostitNote =
+    document.createElement("p");
+
+precisionPostitNote.className =
+    "precision-postit-note";
+
+precisionPostitNote.hidden = true;
+
+datePostitNote.after(precisionPostitNote);
+
+
+// MESSAGE DE CONFIRMATION
+
+const confirmationPostitNote =
+    document.createElement("div");
+
+confirmationPostitNote.className =
+    "confirmation-postit-note";
+
+confirmationPostitNote.setAttribute(
+    "role", "status"
+);
+
+confirmationPostitNote.hidden = true;
+
+document.body.appendChild(confirmationPostitNote);
+
+let minuterieConfirmationPostitNote = null;
+
+
+function confirmerCreationPostitNote(texte) {
+
+    clearTimeout(minuterieConfirmationPostitNote);
+
+    confirmationPostitNote.textContent = texte;
+
+    confirmationPostitNote.hidden = false;
+
+    minuterieConfirmationPostitNote = setTimeout(
+
+        () => {
+
+            confirmationPostitNote.hidden = true;
+
+        },
+
+        4500
+
+    );
+
+}
+
+
+// RECUPERER LA DESTINATION CHOISIE
+
+function destinationChoisiePostitNote() {
+
+    return destinationPostitNote.querySelector(
+
+        'input[name="destination-note-postit"]:checked'
+
+    )?.value || "jour";
+
+}
+
+
+// ACTUALISER LES CHAMPS SELON LA DESTINATION
+
+function actualiserDestinationPostitNote() {
+
+    if (!contextePostitDepuisNote) return;
+
+    const reserve =
+        destinationChoisiePostitNote() === "reserve";
+
+    labelDatePostitNote.textContent = reserve
+
+        ? "Semaine souhaitée"
+
+        : "Jour";
+
+    labelHeurePostitNote.hidden = reserve;
+
+    heurePostitNote.hidden = reserve;
+
+    precisionPostitNote.hidden = !reserve;
+
+
+    if (reserve && datePostitNote.value) {
+
+        const lundi =
+            debutSemaine(datePostitNote.value);
+
+        precisionPostitNote.textContent =
+
+            "Réserve du " +
+
+            formaterDatePlanning(lundi) +
+
+            " au " +
+
+            formaterDatePlanning(
+
+                ajouterJoursPlanning(lundi, 6)
+
+            );
+
+    } else {
+
+        precisionPostitNote.textContent =
+
+            "Choisis une date dans la semaine souhaitée.";
+
+    }
+
+}
+
+
+destinationPostitNote.addEventListener(
+
+    "change",
+
+    actualiserDestinationPostitNote
+
+);
+
+datePostitNote.addEventListener(
+
+    "change",
+
+    actualiserDestinationPostitNote
+
+);
+
+
+// RESTAURER LE FORMULAIRE HABITUEL
+
+function restaurerFormulairePostitNote() {
+
+    contextePostitDepuisNote = null;
+
+    originePostitNote.hidden = true;
+
+    destinationPostitNote.hidden = true;
+
+    precisionPostitNote.hidden = true;
+
+    labelDatePostitNote.textContent =
+        texteInitialLabelDatePostitNote;
+
+    labelHeurePostitNote.hidden = false;
+
+    heurePostitNote.hidden = false;
+
+    enregistrerPostitNote.textContent =
+        "Enregistrer";
+
+}
+
+
+const ouvrirPostitAvantNotes = ouvrirPostit;
+
+ouvrirPostit = function(tache = null) {
+
+    restaurerFormulairePostitNote();
+
+    ouvrirPostitAvantNotes(tache);
+
+};
+
+
+const fermerPostitAvantNotes = fermerPostit;
+
+fermerPostit = function() {
+
+    restaurerFormulairePostitNote();
+
+    fermerPostitAvantNotes();
+
+};
+
+
+// OUVRIR UN POST-IT DEPUIS UNE NOTE
+
+function creerPostitDepuisNote(note) {
+
+    if (
+
+        creationPostitDepuisNoteEnCours ||
+
+        enregistrementNoteEnCours ||
+
+        suppressionNoteEnCours ||
+
+        enregistrementReserveEnCours ||
+
+        !fenetrePostit.hidden ||
+
+        !fenetreNote.hidden
+
+    ) return;
+
+
+    ouvrirPostit();
+
+
+    contextePostitDepuisNote = {
+
+        noteId: note.id
+
+    };
+
+
+    document.getElementById(
+
+        "titre-formulaire-postit"
+
+    ).textContent = "Créer un Post-it";
+
+
+    titrePostitNote.value = note.title;
+
+    activitePostitNote.value = note.category;
+
+    contenuPostitNote.value = note.content || "";
+
+    heurePostitNote.value = "";
+
+    datePostitNote.value =
+
+        note.target_week || dateLocale();
+
+
+    destinationPostitNote.querySelector(
+
+        note.target_week
+
+            ? 'input[value="reserve"]'
+
+            : 'input[value="jour"]'
+
+    ).checked = true;
+
+
+    originePostitNote.hidden = false;
+
+    destinationPostitNote.hidden = false;
+
+    enregistrerPostitNote.textContent =
+        "Créer le Post-it";
+
+
+    actualiserDestinationPostitNote();
+
+}
+
+
+// AJOUTER LE BOUTON DANS L'ONGLET NOTES
+
+const creerCarteNoteAvantPostit = creerCarteNote;
+
+creerCarteNote = function(note) {
+
+    const carte =
+        creerCarteNoteAvantPostit(note);
+
+    carte.querySelector(
+
+        ".actions-carte-note"
+
+    ).prepend(
+
+        creerActionNote(
+
+            "postit",
+
+            "Créer un Post-it",
+
+            () => creerPostitDepuisNote(note)
+
+        )
+
+    );
+
+    return carte;
+
+};
+
+
+// AJOUTER LE BOUTON DANS L'AGENDA
+
+const creerCarteNoteAgendaAvantPostit =
+    creerCarteNoteAgenda;
+
+creerCarteNoteAgenda = function(note) {
+
+    const carte =
+        creerCarteNoteAgendaAvantPostit(note);
+
+    carte.querySelector(
+
+        ".actions-note-agenda"
+
+    ).prepend(
+
+        creerActionNote(
+
+            "postit",
+
+            "Créer un Post-it",
+
+            () => creerPostitDepuisNote(note)
+
+        )
+
+    );
+
+    return carte;
+
+};
+
+
+// ANNULER LA CREATION DEPUIS UNE NOTE
+
+annulerPostitNote.addEventListener(
+
+    "click",
+
+    event => {
+
+        if (!contextePostitDepuisNote) return;
+
+        event.preventDefault();
+
+        event.stopImmediatePropagation();
+
+        if (!creationPostitDepuisNoteEnCours) {
+
+            fermerPostit();
+
+        }
+
+    },
+
+    true
+
+);
+
+
+// ENREGISTRER LE POST-IT
+// Intercepter uniquement les creations depuis une note.
+
+document.addEventListener(
+
+    "submit",
+
+    async event => {
+
+        if (
+
+            event.target !== formulairePostit ||
+
+            !contextePostitDepuisNote
+
+        ) return;
+
+
+        event.preventDefault();
+
+        event.stopImmediatePropagation();
+
+
+        if (creationPostitDepuisNoteEnCours) return;
+
+
+        const titre = titrePostitNote.value.trim();
+
+        const activite = activitePostitNote.value;
+
+        const date = datePostitNote.value;
+
+        const contenu = contenuPostitNote.value;
+
+        const reserve =
+
+            destinationChoisiePostitNote() === "reserve";
+
+
+        if (!titre || !activite || !date) {
+
+            messagePostitNote.textContent =
+
+                "Indique un titre, une activité et une date.";
+
+            return;
+
+        }
+
+
+        if (titre.length > 200) {
+
+            messagePostitNote.textContent =
+
+                "Le titre doit contenir 200 caractères maximum.";
+
+            return;
+
+        }
+
+
+        const lundi = debutSemaine(date);
+
+
+        const valeurs = {
+
+            title: titre,
+
+            category: activite,
+
+            task_date: reserve ? null : date,
+
+            week_start: lundi,
+
+            task_time: reserve
+
+                ? null
+
+                : heurePostitNote.value || null,
+
+            notes: contenu,
+
+            updated_at: new Date().toISOString()
+
+        };
+
+
+        creationPostitDepuisNoteEnCours = true;
+
+        enregistrerPostitNote.disabled = true;
+
+        annulerPostitNote.disabled = true;
+
+        enregistrerPostitNote.textContent =
+            "Création…";
+
+        messagePostitNote.textContent = "";
+
+
+        let creationReussie = false;
+
+
+        try {
+
+            const session = await sessionActive();
+
+            if (!session) {
+
+                throw new Error("Session indisponible");
+
+            }
+
+
+            // Placer le nouveau Post-it en derniere position.
+
+            let requetePosition = db
+
+                .from("tasks")
+
+                .select("position")
+
+                .eq("user_id", session.user.id);
+
+
+            if (reserve) {
+
+                requetePosition = requetePosition
+
+                    .eq("week_start", lundi)
+
+                    .is("task_date", null);
+
+            } else {
+
+                requetePosition = requetePosition
+
+                    .eq("task_date", date);
+
+            }
+
+
+            const resultatPosition = await requetePosition
+
+                .order("position", {
+
+                    ascending: false,
+
+                    nullsFirst: false
+
+                })
+
+                .limit(1)
+
+                .maybeSingle();
+
+
+            if (resultatPosition.error) {
+
+                throw resultatPosition.error;
+
+            }
+
+
+            valeurs.position =
+
+                resultatPosition.data
+
+                    ? (
+
+                        Number(
+
+                            resultatPosition.data.position
+
+                        ) || 0
+
+                    ) + 1
+
+                    : 0;
+
+
+            valeurs.user_id = session.user.id;
+
+
+            const { error } = await db
+
+                .from("tasks")
+
+                .insert(valeurs)
+
+                .select("id")
+
+                .single();
+
+
+            if (error) throw error;
+
+
+            creationReussie = true;
+
+            fermerPostit();
+
+
+        } catch (error) {
+
+            console.error(
+
+                "Création du Post-it depuis une note :",
+
+                error
+
+            );
+
+
+            messagePostitNote.textContent =
+
+                "Impossible de créer le Post-it. " +
+
+                "Vérifie ta connexion et réessaie.";
+
+
+        } finally {
+
+            creationPostitDepuisNoteEnCours = false;
+
+            enregistrerPostitNote.disabled = false;
+
+            annulerPostitNote.disabled = false;
+
+            enregistrerPostitNote.textContent =
+
+                contextePostitDepuisNote
+
+                    ? "Créer le Post-it"
+
+                    : "Enregistrer";
+
+        }
+
+
+        if (creationReussie) {
+
+            confirmerCreationPostitNote(
+
+                reserve
+
+                    ? "Post-it créé dans la réserve du " +
+
+                      formaterDatePlanning(lundi)
+
+                    : "Post-it créé pour le " +
+
+                      formaterDatePlanning(date)
+
+            );
+
+
+            await chargerAccueil();
+
+
+            if (pagePlanning.classList.contains("active")) {
+
+                await chargerPlanning();
+
+            }
+
+        }
+
+    },
+
+    true
+
+);
+
+
+// RESTAURER LE FORMULAIRE A LA DECONNEXION
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (!session) {
+
+        if (contextePostitDepuisNote) {
+
+            fermerPostit();
+
+        }
+
+        clearTimeout(minuterieConfirmationPostitNote);
+
+        confirmationPostitNote.hidden = true;
+
+    }
+
+});
+
+
+// ACTUALISER LES CARTES AVEC LE NOUVEAU BOUTON
+
+derniereSignatureNotes = null;
+
+derniereSignatureNotesAgenda = null;
+
+afficherNotesEnregistrees();
+
+actualiserNotesVisibles();
+
+chargerNotesAgenda();
