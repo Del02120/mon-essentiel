@@ -2135,3 +2135,386 @@ db.auth.onAuthStateChange((event, session) => {
 });
 
 installerActionsRdv();
+
+// MON ESSENTIEL
+// Gestion des exceptions aux rendez-vous récurrents
+
+let occurrenceRdvEnModification = null;
+
+// Ouvrir le formulaire pour une occurrence
+
+function modifierOccurrenceRdv(rdv) {
+
+    if (enregistrementRdvEnCours) return;
+
+    ouvrirRdv();
+
+    rdvEnModification = null;
+    occurrenceRdvEnModification = rdv;
+
+    document.getElementById("titre-formulaire-rdv")
+        .textContent = "Modifier ce rendez-vous";
+
+    document.getElementById("rdv-titre")
+        .value = rdv.title;
+
+    document.getElementById("rdv-date")
+        .value = rdv.appointment_date;
+
+    document.getElementById("rdv-heure")
+        .value = rdv.appointment_time?.slice(0, 5) || "";
+
+    document.getElementById("rdv-activite")
+        .value = rdv.category || "";
+
+    document.getElementById("rdv-lieu")
+        .value = rdv.location || "";
+
+    document.getElementById("rdv-notes")
+        .value = rdv.notes || "";
+
+    frequenceRdv.value = "none";
+    frequenceRdv.disabled = true;
+
+    actualiserOptionsRdv();
+
+    document.getElementById("message-formulaire-rdv")
+        .textContent =
+            "Seul ce rendez-vous sera modifié.";
+}
+
+
+// Réinitialiser lors d'un nouvel ajout
+
+boutonAjouterRdv.addEventListener("click", () => {
+
+    occurrenceRdvEnModification = null;
+});
+
+document.getElementById("annuler-rdv")
+    .addEventListener("click", () => {
+
+        if (enregistrementRdvEnCours) return;
+
+        occurrenceRdvEnModification = null;
+
+        frequenceRdv.disabled = false;
+    });
+
+
+// Enregistrer une exception
+
+formulaireRdv.addEventListener("submit", async event => {
+
+    if (!occurrenceRdvEnModification) return;
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+
+    if (enregistrementRdvEnCours) return;
+
+    const rdv = occurrenceRdvEnModification;
+
+    const bouton = document.getElementById(
+        "enregistrer-rdv"
+    );
+
+    const annuler = document.getElementById(
+        "annuler-rdv"
+    );
+
+    const message = document.getElementById(
+        "message-formulaire-rdv"
+    );
+
+    const titre = document.getElementById(
+        "rdv-titre"
+    ).value.trim();
+
+    const date = document.getElementById(
+        "rdv-date"
+    ).value;
+
+    if (!titre || !date) {
+
+        message.textContent =
+            "Indique un intitulé et une date.";
+
+        return;
+    }
+
+    const valeurs = {
+
+        series_id: rdv.series_id,
+
+        original_date: rdv.original_date,
+
+        cancelled: false,
+
+        new_date: date,
+
+        new_time:
+            document.getElementById("rdv-heure").value
+            || null,
+
+        title: titre,
+
+        category:
+            document.getElementById("rdv-activite").value,
+
+        location:
+            document.getElementById("rdv-lieu")
+                .value.trim(),
+
+        notes:
+            document.getElementById("rdv-notes")
+                .value.trim(),
+
+        updated_at: new Date().toISOString()
+    };
+
+    enregistrementRdvEnCours = true;
+
+    bouton.disabled = true;
+    annuler.disabled = true;
+
+    bouton.textContent = "Enregistrement...";
+    message.textContent = "";
+
+    try {
+
+        const session = await sessionActive();
+
+        if (!session) {
+            throw new Error("Session expirée");
+        }
+
+        const { error } = await db
+            .from("appointment_exceptions")
+            .upsert({
+
+                ...valeurs,
+
+                user_id: session.user.id
+
+            }, {
+
+                onConflict: "series_id,original_date"
+
+            })
+            .select("id")
+            .single();
+
+        if (error) throw error;
+
+        fenetreRdv.hidden = true;
+
+        formulaireRdv.reset();
+
+        occurrenceRdvEnModification = null;
+
+        frequenceRdv.disabled = false;
+
+        jourSelectionneAgenda = date;
+
+        const nouvelleDate = new Date(
+            date + "T12:00:00"
+        );
+
+        moisAgenda = new Date(
+            nouvelleDate.getFullYear(),
+            nouvelleDate.getMonth(),
+            1
+        );
+
+        await chargerAgenda();
+
+    } catch (error) {
+
+        console.error(error);
+
+        message.textContent =
+            "Impossible de modifier ce rendez-vous.";
+
+    } finally {
+
+        enregistrementRdvEnCours = false;
+
+        bouton.disabled = false;
+        annuler.disabled = false;
+
+        bouton.textContent = "Enregistrer";
+    }
+
+}, true);
+
+
+// Annuler une seule occurrence
+
+async function supprimerOccurrenceRdv(rdv, bouton) {
+
+    if (suppressionRdvEnCours) return;
+
+    const confirmation = window.confirm(
+
+        'Supprimer uniquement le rendez-vous "' +
+
+        rdv.title +
+
+        '" du ' +
+
+        new Date(
+            rdv.appointment_date + "T12:00:00"
+        ).toLocaleDateString("fr-FR") +
+
+        " ?\n\nLes autres rendez-vous seront conservés."
+    );
+
+    if (!confirmation) return;
+
+    suppressionRdvEnCours = true;
+
+    bouton.disabled = true;
+
+    const message = document.getElementById(
+        "message-agenda"
+    );
+
+    try {
+
+        const session = await sessionActive();
+
+        if (!session) {
+            throw new Error("Session expirée");
+        }
+
+        const { error } = await db
+            .from("appointment_exceptions")
+            .upsert({
+
+                user_id: session.user.id,
+
+                series_id: rdv.series_id,
+
+                original_date: rdv.original_date,
+
+                cancelled: true,
+
+                updated_at: new Date().toISOString()
+
+            }, {
+
+                onConflict: "series_id,original_date"
+
+            })
+            .select("id")
+            .single();
+
+        if (error) throw error;
+
+        await chargerAgenda();
+
+    } catch (error) {
+
+        console.error(error);
+
+        message.textContent =
+            "Impossible d'annuler ce rendez-vous.";
+
+    } finally {
+
+        suppressionRdvEnCours = false;
+
+        bouton.disabled = false;
+    }
+}
+
+
+// Ajouter les boutons aux rendez-vous récurrents
+
+function installerActionsOccurrencesRdv() {
+
+    document.querySelectorAll(
+        "#liste-rdv-agenda .rdv-agenda"
+    ).forEach(carte => {
+
+        if (
+            carte.querySelector(".actions-rdv-agenda")
+        ) return;
+
+        const rdv = rendezVousAgenda.find(
+            element =>
+                element.id === carte.dataset.rdvId
+        );
+
+        if (!rdv?.recurring) return;
+
+        const actions = document.createElement("div");
+
+        actions.className = "actions-rdv-agenda";
+
+        const modifier = document.createElement("button");
+
+        modifier.type = "button";
+        modifier.textContent = "✎";
+        modifier.title = "Modifier ce rendez-vous";
+
+        modifier.setAttribute(
+            "aria-label",
+            "Modifier " + rdv.title
+        );
+
+        modifier.addEventListener("click", () => {
+
+            modifierOccurrenceRdv(rdv);
+        });
+
+        const supprimer = document.createElement("button");
+
+        supprimer.type = "button";
+        supprimer.textContent = "🗑";
+        supprimer.title = "Annuler ce rendez-vous";
+
+        supprimer.setAttribute(
+            "aria-label",
+            "Annuler " + rdv.title
+        );
+
+        supprimer.addEventListener("click", () => {
+
+            supprimerOccurrenceRdv(rdv, supprimer);
+        });
+
+        actions.append(modifier, supprimer);
+
+        carte.appendChild(actions);
+    });
+}
+
+
+// Intégrer les actions à l'affichage
+
+const afficherDetailAgendaAvantOccurrences =
+    afficherDetailAgenda;
+
+afficherDetailAgenda = function() {
+
+    afficherDetailAgendaAvantOccurrences();
+
+    installerActionsOccurrencesRdv();
+};
+
+
+// Réinitialiser à la déconnexion
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (!session) {
+
+        occurrenceRdvEnModification = null;
+
+        frequenceRdv.disabled = false;
+    }
+});
+
+installerActionsOccurrencesRdv();
