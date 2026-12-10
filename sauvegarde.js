@@ -647,3 +647,393 @@ db.auth.onAuthStateChange((event, session) => {
     }
 
 });
+// ==================================================
+// RESTAURATION — SAUVEGARDE DE SECURITE
+// ==================================================
+
+let sauvegardeSecuritePrete = false;
+let sauvegardeSecuriteEnCours = false;
+
+const panneauSecuriteRestauration =
+    document.createElement("div");
+
+panneauSecuriteRestauration.hidden = true;
+
+panneauSecuriteRestauration.style.cssText = `
+    background:#FAF8F3;
+    border:1px solid #E8DED0;
+    border-radius:9px;
+    padding:15px;
+    margin:15px 0;
+    font-size:13px;
+    line-height:1.6;
+`;
+
+panneauSecuriteRestauration.innerHTML = `
+
+    <strong>Avant de restaurer mes données</strong>
+
+    <button type="button"
+            id="sauvegarde-securite-restauration"
+            style="width:100%;margin:12px 0;
+                   padding:12px;border:1px solid #B4A293;
+                   border-radius:8px;background:white;
+                   color:#65564A;cursor:pointer;">
+
+        Télécharger la sauvegarde de sécurité
+
+    </button>
+
+    <p id="message-sauvegarde-securite"
+       role="status"></p>
+
+    <div id="confirmations-restauration">
+
+        <label style="display:flex;gap:10px;
+                      align-items:flex-start;">
+
+            <input type="checkbox"
+                   style="width:auto;margin:4px 0;"
+                   disabled>
+
+            <span>
+                J'ai vérifié que ma sauvegarde
+                de sécurité est bien téléchargée.
+            </span>
+
+        </label>
+
+        <label style="display:flex;gap:10px;
+                      align-items:flex-start;">
+
+            <input type="checkbox"
+                   style="width:auto;margin:4px 0;"
+                   disabled>
+
+            <span>
+                J'ai fermé Mon essentiel
+                sur mes autres appareils.
+            </span>
+
+        </label>
+
+        <label style="display:flex;gap:10px;
+                      align-items:flex-start;">
+
+            <input type="checkbox"
+                   style="width:auto;margin:4px 0;"
+                   disabled>
+
+            <span>
+                J'accepte le remplacement
+                de mes données actuelles.
+            </span>
+
+        </label>
+
+    </div>
+
+`;
+
+messageRestauration.after(
+    panneauSecuriteRestauration
+);
+
+const boutonSauvegardeSecurite =
+    document.getElementById(
+        "sauvegarde-securite-restauration"
+    );
+
+const messageSauvegardeSecurite =
+    document.getElementById(
+        "message-sauvegarde-securite"
+    );
+
+const confirmationsRestauration =
+    panneauSecuriteRestauration.querySelectorAll(
+        'input[type="checkbox"]'
+    );
+
+
+// REINITIALISER LES PROTECTIONS
+
+function reinitialiserSecuriteRestauration() {
+
+    sauvegardeSecuritePrete = false;
+
+    messageSauvegardeSecurite.textContent = "";
+
+    confirmationsRestauration.forEach(caseConfirmation => {
+
+        caseConfirmation.checked = false;
+
+        caseConfirmation.disabled = true;
+
+    });
+
+    boutonValiderRestauration.disabled = true;
+
+}
+
+
+// ACTUALISER LE BOUTON RESTAURER
+
+function actualiserValidationRestauration() {
+
+    const confirmationsValidees =
+        Array.from(confirmationsRestauration)
+            .every(caseConfirmation =>
+                caseConfirmation.checked
+            );
+
+    boutonValiderRestauration.disabled = !(
+        fichierRestaurationValide &&
+        sauvegardeSecuritePrete &&
+        confirmationsValidees &&
+        !sauvegardeSecuriteEnCours &&
+        !lectureRestaurationEnCours
+    );
+
+}
+
+confirmationsRestauration.forEach(caseConfirmation => {
+
+    caseConfirmation.addEventListener(
+        "change",
+        actualiserValidationRestauration
+    );
+
+});
+
+
+// TELECHARGER LA SAUVEGARDE DE SECURITE
+
+async function creerSauvegardeSecurite() {
+
+    if (
+        sauvegardeSecuriteEnCours ||
+        !fichierRestaurationValide
+    ) return;
+
+    reinitialiserSecuriteRestauration();
+
+    sauvegardeSecuriteEnCours = true;
+
+    boutonSauvegardeSecurite.disabled = true;
+
+    boutonAnnulerRestauration.disabled = true;
+
+    champFichierRestauration.disabled = true;
+
+    messageSauvegardeSecurite.style.color =
+        "#89796B";
+
+    messageSauvegardeSecurite.textContent =
+        "Préparation de la sauvegarde de sécurité…";
+
+    try {
+
+        const session = await sessionActive();
+
+        if (!session) {
+            throw new Error("Utilisateur non connecté");
+        }
+
+        const { data, error } = await db.rpc(
+            "sauvegarder_mon_essentiel"
+        );
+
+        if (error) throw error;
+
+        if (
+            !data ||
+            data.application !== "Mon essentiel" ||
+            data.version !== 1 ||
+            !data.donnees ||
+            !tablesRestauration.every(table =>
+                Array.isArray(data.donnees[table]) &&
+                data.donnees[table].every(ligne =>
+                    ligne.user_id === session.user.id
+                )
+            )
+        ) {
+
+            throw new Error(
+                "Sauvegarde de sécurité incomplète"
+            );
+
+        }
+
+        const sessionActuelle = await sessionActive();
+
+        if (
+            !sessionActuelle ||
+            sessionActuelle.user.id !== session.user.id ||
+            fenetreRestauration.hidden ||
+            !fichierRestaurationValide
+        ) {
+
+            throw new Error("La session a changé");
+
+        }
+
+        const fichier = new Blob(
+            [JSON.stringify(data, null, 2)],
+            { type: "application/json" }
+        );
+
+        const url = URL.createObjectURL(fichier);
+
+        const lien = document.createElement("a");
+
+        lien.href = url;
+
+        lien.download =
+            "Mon-essentiel-SECURITE-" +
+            new Date().toISOString()
+                .replace(/[:.]/g, "-") +
+            ".json";
+
+        document.body.appendChild(lien);
+
+        lien.click();
+
+        lien.remove();
+
+        setTimeout(() => {
+            URL.revokeObjectURL(url);
+        }, 60000);
+
+        sauvegardeSecuritePrete = true;
+
+        confirmationsRestauration.forEach(
+            caseConfirmation => {
+                caseConfirmation.disabled = false;
+            }
+        );
+
+        messageSauvegardeSecurite.style.color =
+            "#668461";
+
+        messageSauvegardeSecurite.textContent =
+            "Téléchargement lancé. Vérifie que le fichier " +
+            "est bien présent sur ton Mac avant de continuer.";
+
+    } catch (error) {
+
+        console.error(error);
+
+        reinitialiserSecuriteRestauration();
+
+        messageSauvegardeSecurite.style.color =
+            "#B65B5B";
+
+        messageSauvegardeSecurite.textContent =
+            "Impossible de créer la sauvegarde de sécurité. " +
+            "Réessaie avant de continuer.";
+
+    } finally {
+
+        sauvegardeSecuriteEnCours = false;
+
+        boutonSauvegardeSecurite.disabled = false;
+
+        boutonAnnulerRestauration.disabled = false;
+
+        champFichierRestauration.disabled = false;
+
+        actualiserValidationRestauration();
+
+    }
+
+}
+
+boutonSauvegardeSecurite.addEventListener(
+    "click",
+    creerSauvegardeSecurite
+);
+
+
+// AFFICHER LES PROTECTIONS APRES VERIFICATION
+
+const afficherRecapitulatifAvantSecurite =
+    afficherRecapitulatifRestauration;
+
+afficherRecapitulatifRestauration = function(sauvegarde) {
+
+    afficherRecapitulatifAvantSecurite(sauvegarde);
+
+    reinitialiserSecuriteRestauration();
+
+    panneauSecuriteRestauration.hidden = false;
+
+};
+
+
+// REINITIALISER LORS DU CHANGEMENT DE FICHIER
+
+champFichierRestauration.addEventListener(
+    "change",
+    () => {
+
+        reinitialiserSecuriteRestauration();
+
+        panneauSecuriteRestauration.hidden = true;
+
+    },
+    true
+);
+
+
+// REINITIALISER LORS DE L'OUVERTURE
+
+const ouvrirRestaurationAvantSecurite =
+    ouvrirRestauration;
+
+ouvrirRestauration = function() {
+
+    if (
+        sauvegardeEnCours ||
+        sauvegardeSecuriteEnCours
+    ) return;
+
+    ouvrirRestaurationAvantSecurite();
+
+    reinitialiserSecuriteRestauration();
+
+    panneauSecuriteRestauration.hidden = true;
+
+};
+
+
+// REINITIALISER LORS DE LA DECONNEXION
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (!session) {
+
+        reinitialiserSecuriteRestauration();
+
+        panneauSecuriteRestauration.hidden = true;
+
+    }
+
+});
+
+
+// BOUTON RESTAURER — TEST UNIQUEMENT
+
+boutonValiderRestauration.addEventListener(
+    "click",
+    () => {
+
+        if (boutonValiderRestauration.disabled) return;
+
+        alert(
+            "Toutes les protections sont validées.\n\n" +
+            "La restauration réelle n'est pas encore activée.\n" +
+            "Aucune donnée n'a été modifiée."
+        );
+
+    }
+);
