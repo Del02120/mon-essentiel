@@ -1754,3 +1754,558 @@ db.auth.onAuthStateChange((event, session) => {
 
 
 actualiserNotesVisibles();
+
+// ==================================================
+// MON ESSENTIEL — MES NOTES
+// ETAPE 3 : LIAISON AVEC L'AGENDA
+// ==================================================
+
+const styleNotesAgenda = document.createElement("style");
+
+styleNotesAgenda.textContent = `
+
+    .panneau-notes-agenda {
+
+        margin-top: 18px;
+        padding: 18px;
+        background: white;
+        border: 1px solid #E8DED0;
+        border-radius: 12px;
+    }
+
+    .entete-notes-agenda {
+
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 15px;
+        color: #65564A;
+    }
+
+    .entete-notes-agenda h3 {
+
+        flex: 1;
+        font-size: 16px;
+        font-weight: 500;
+        margin: 0;
+    }
+
+    .compteur-notes-agenda {
+
+        font-size: 13px;
+        color: #89796B;
+    }
+
+    .periode-notes-agenda {
+
+        font-size: 12px;
+        color: #89796B;
+        margin: -5px 0 15px;
+    }
+
+    .carte-note-agenda {
+
+        padding: 13px;
+        margin-bottom: 10px;
+        border-radius: 9px;
+        color: #65564A;
+        overflow-wrap: anywhere;
+    }
+
+    .carte-note-agenda:last-child {
+
+        margin-bottom: 0;
+    }
+
+    .activite-note-agenda {
+
+        font-size: 12px;
+        opacity: 0.8;
+        margin-bottom: 6px;
+    }
+
+    .titre-note-agenda {
+
+        font-size: 15px;
+        font-weight: 500;
+        margin-bottom: 6px;
+    }
+
+    .contenu-note-agenda {
+
+        font-size: 13px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+    }
+
+    .actions-note-agenda {
+
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 8px;
+    }
+
+    .actions-note-agenda .action-note {
+
+        color: #65564A;
+    }
+
+    .actions-note-agenda .action-note:hover {
+
+        background: rgba(255,255,255,0.5);
+    }
+
+`;
+
+document.head.appendChild(styleNotesAgenda);
+
+
+// CREER LE PANNEAU SOUS LE TYPE DE SEMAINE
+
+const panneauNotesAgenda = document.createElement("section");
+
+panneauNotesAgenda.className = "panneau-notes-agenda";
+
+panneauNotesAgenda.hidden = true;
+
+panneauNotesAgenda.innerHTML = `
+
+    <div class="entete-notes-agenda">
+
+        <svg width="22"
+             height="22"
+             viewBox="0 0 24 24"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="1.5"
+             stroke-linecap="round"
+             stroke-linejoin="round"
+             aria-hidden="true">
+
+            <rect x="5" y="3" width="15"
+                  height="18" rx="2"/>
+
+            <path d="M3 7H7M3 12H7M3 17H7
+                     M10 8H16M10 12H16M10 16H14"/>
+
+        </svg>
+
+        <h3>Mes notes pour cette semaine</h3>
+
+        <span id="compteur-notes-agenda"
+              class="compteur-notes-agenda">
+        </span>
+
+    </div>
+
+    <p id="periode-notes-agenda"
+       class="periode-notes-agenda">
+    </p>
+
+    <div id="liste-notes-agenda"></div>
+
+`;
+
+nouveauBandeauAgenda.after(panneauNotesAgenda);
+
+
+const listeNotesAgenda =
+    document.getElementById("liste-notes-agenda");
+
+const compteurNotesAgenda =
+    document.getElementById("compteur-notes-agenda");
+
+const periodeNotesAgenda =
+    document.getElementById("periode-notes-agenda");
+
+
+let numeroChargementNotesAgenda = 0;
+
+let derniereSignatureNotesAgenda = null;
+
+let semaineNotesAgendaAffichee = null;
+
+
+// CREER UNE CARTE DE NOTE DANS L'AGENDA
+
+function creerCarteNoteAgenda(note) {
+
+    const carte = document.createElement("article");
+
+    carte.className = "carte-note-agenda";
+
+    carte.dataset.noteId = note.id;
+
+    carte.style.background =
+
+        couleursActivites[note.category] ||
+
+        "#E8DED0";
+
+
+    const activite = document.createElement("div");
+
+    activite.className = "activite-note-agenda";
+
+    activite.textContent = note.category;
+
+
+    const titre = document.createElement("div");
+
+    titre.className = "titre-note-agenda";
+
+    titre.textContent = note.title;
+
+
+    carte.append(activite, titre);
+
+
+    if (note.content) {
+
+        const contenu = document.createElement("div");
+
+        contenu.className = "contenu-note-agenda";
+
+        contenu.textContent = note.content;
+
+        carte.appendChild(contenu);
+
+    }
+
+
+    const actions = document.createElement("div");
+
+    actions.className = "actions-note-agenda";
+
+
+    actions.appendChild(
+
+        creerActionNote(
+
+            "modifier",
+
+            "Modifier cette note",
+
+            () => modifierNote(note)
+
+        )
+
+    );
+
+
+    carte.appendChild(actions);
+
+    return carte;
+
+}
+
+
+// AFFICHER LES NOTES DE LA SEMAINE
+
+function afficherNotesAgenda(notes, lundi) {
+
+    listeNotesAgenda.replaceChildren();
+
+
+    compteurNotesAgenda.textContent =
+
+        notes.length;
+
+
+    periodeNotesAgenda.textContent =
+
+        "Du " +
+
+        formaterDatePlanning(lundi) +
+
+        " au " +
+
+        formaterDatePlanning(
+
+            ajouterJoursPlanning(lundi, 6)
+
+        );
+
+
+    // Ne pas encombrer l'agenda si aucune note
+    // n'est associee a la semaine.
+
+    panneauNotesAgenda.hidden = notes.length === 0;
+
+
+    for (const note of notes) {
+
+        listeNotesAgenda.appendChild(
+
+            creerCarteNoteAgenda(note)
+
+        );
+
+    }
+
+}
+
+
+// CHARGER LES NOTES DEPUIS SUPABASE
+
+async function chargerNotesAgenda() {
+
+    if (
+
+        document.hidden ||
+
+        document.getElementById(
+
+            "espace-application"
+
+        ).hidden ||
+
+        !pageAgenda.classList.contains("active") ||
+
+        !fenetreNote.hidden ||
+
+        enregistrementNoteEnCours ||
+
+        suppressionNoteEnCours
+
+    ) return;
+
+
+    const numero = ++numeroChargementNotesAgenda;
+
+
+    const lundi = debutSemaine(
+
+        jourSelectionneAgenda
+
+    );
+
+
+    if (semaineNotesAgendaAffichee !== lundi) {
+
+        panneauNotesAgenda.hidden = true;
+
+        listeNotesAgenda.replaceChildren();
+
+        derniereSignatureNotesAgenda = null;
+
+        semaineNotesAgendaAffichee = lundi;
+
+    }
+
+
+    try {
+
+        const session = await sessionActive();
+
+        if (!session) return;
+
+
+        const { data, error } = await db
+
+            .from("ideas")
+
+            .select("*")
+
+            .eq("user_id", session.user.id)
+
+            .eq("target_week", lundi)
+
+            .order("updated_at", {
+
+                ascending: false
+
+            })
+
+            .order("id", {
+
+                ascending: true
+
+            });
+
+
+        if (error) throw error;
+
+
+        if (
+
+            numero !== numeroChargementNotesAgenda ||
+
+            lundi !== debutSemaine(jourSelectionneAgenda) ||
+
+            document.getElementById(
+
+                "espace-application"
+
+            ).hidden ||
+
+            !pageAgenda.classList.contains("active") ||
+
+            !fenetreNote.hidden ||
+
+            enregistrementNoteEnCours ||
+
+            suppressionNoteEnCours
+
+        ) return;
+
+
+        const notes = data || [];
+
+
+        const signature = JSON.stringify({
+
+            lundi,
+
+            notes
+
+        });
+
+
+        if (
+
+            signature === derniereSignatureNotesAgenda
+
+        ) return;
+
+
+        afficherNotesAgenda(notes, lundi);
+
+        derniereSignatureNotesAgenda = signature;
+
+
+    } catch (error) {
+
+        if (numero !== numeroChargementNotesAgenda) return;
+
+
+        console.error(
+
+            "Chargement des notes dans l'agenda :", error
+
+        );
+
+
+        derniereSignatureNotesAgenda = null;
+
+        panneauNotesAgenda.hidden = false;
+
+        compteurNotesAgenda.textContent = "";
+
+        periodeNotesAgenda.textContent = "";
+
+        listeNotesAgenda.replaceChildren();
+
+
+        const message = document.createElement("p");
+
+        message.className = "message-notes";
+
+        message.textContent =
+
+            "Impossible de charger les notes de cette semaine. " +
+            "Une nouvelle tentative sera effectuée.";
+
+
+        listeNotesAgenda.appendChild(message);
+
+    }
+
+}
+
+
+// LIAISON AVEC L'AFFICHAGE DE L'AGENDA
+
+const afficherDetailAgendaAvantNotes =
+
+    afficherDetailAgenda;
+
+
+afficherDetailAgenda = function() {
+
+    afficherDetailAgendaAvantNotes();
+
+    chargerNotesAgenda();
+
+};
+
+
+// ACTUALISER APRES UNE MODIFICATION DE NOTE
+
+const chargerNotesAvantLiaisonAgenda = chargerNotes;
+
+
+chargerNotes = async function() {
+
+    await chargerNotesAvantLiaisonAgenda();
+
+    await chargerNotesAgenda();
+
+};
+
+
+// ACTUALISER A L'OUVERTURE DE L'AGENDA
+
+document.querySelector('[data-page="agenda"]')
+
+    .addEventListener("click", () => {
+
+        setTimeout(chargerNotesAgenda, 0);
+
+    });
+
+
+// SYNCHRONISATION ENTRE LES APPAREILS
+
+window.addEventListener(
+
+    "focus",
+
+    chargerNotesAgenda
+
+);
+
+
+document.addEventListener(
+
+    "visibilitychange",
+
+    chargerNotesAgenda
+
+);
+
+
+setInterval(chargerNotesAgenda, 15000);
+
+
+// EFFACER LES DONNEES A LA DECONNEXION
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (!session) {
+
+        numeroChargementNotesAgenda++;
+
+        derniereSignatureNotesAgenda = null;
+
+        semaineNotesAgendaAffichee = null;
+
+        listeNotesAgenda.replaceChildren();
+
+        compteurNotesAgenda.textContent = "";
+
+        periodeNotesAgenda.textContent = "";
+
+        panneauNotesAgenda.hidden = true;
+
+    } else {
+
+        setTimeout(chargerNotesAgenda, 0);
+
+    }
+
+});
+
+
+chargerNotesAgenda();
