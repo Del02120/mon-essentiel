@@ -1773,3 +1773,759 @@ db.auth.onAuthStateChange((event, session) => {
 // Premier chargement
 
 actualiserRoutinesVisibles();
+
+// MODIFICATION, SUSPENSION ET SUPPRESSION DES ROUTINES
+
+
+let routineEnModification = null;
+
+let actionRoutineEnCours = false;
+
+
+// Présentation des boutons d'action
+
+const styleActionsRoutines =
+    document.createElement("style");
+
+styleActionsRoutines.textContent = `
+
+    .actions-ligne-routine {
+
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+    }
+
+    .bouton-action-routine {
+
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        padding: 5px;
+        border: none;
+        border-radius: 7px;
+        background: transparent;
+        color: #65564A;
+        cursor: pointer;
+    }
+
+    .bouton-action-routine:hover {
+
+        background: #E8DED0;
+    }
+
+    .bouton-action-routine:disabled {
+
+        opacity: 0.4;
+        cursor: default;
+    }
+
+    @media (max-width: 600px) {
+
+        .actions-ligne-routine {
+
+            gap: 2px;
+        }
+
+        .bouton-action-routine {
+
+            width: 30px;
+            height: 34px;
+        }
+    }
+
+`;
+
+document.head.appendChild(
+    styleActionsRoutines
+);
+
+
+// Pictogrammes des actions
+
+const pictogrammesActionsRoutines = {
+
+    modifier: `
+        <path d="M12 20H21"/>
+        <path d="M16 4L20 8L8 20L3 21L4 16Z"/>
+        <path d="M14 6L18 10"/>
+    `,
+
+    pause: `
+        <circle cx="12" cy="12" r="9"/>
+        <path d="M10 8V16M14 8V16"/>
+    `,
+
+    reprendre: `
+        <circle cx="12" cy="12" r="9"/>
+        <path d="M10 8L16 12L10 16Z"/>
+    `,
+
+    supprimer: `
+        <path d="M3 6H21M9 6V3H15V6"/>
+        <path d="M5 6L6 21H18L19 6"/>
+        <path d="M10 10V17M14 10V17"/>
+    `
+
+};
+
+
+// Créer un bouton d'action
+
+function creerBoutonActionRoutine(
+    icone,
+    titre,
+    action
+) {
+
+    const bouton =
+        document.createElement("button");
+
+    bouton.type = "button";
+
+    bouton.className =
+        "bouton-action-routine";
+
+    bouton.title = titre;
+
+    bouton.setAttribute(
+        "aria-label",
+        titre
+    );
+
+    bouton.innerHTML = `
+
+        <svg width="20"
+             height="20"
+             viewBox="0 0 24 24"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="1.5"
+             stroke-linecap="round"
+             stroke-linejoin="round"
+             aria-hidden="true">
+
+            ${pictogrammesActionsRoutines[icone]}
+
+        </svg>
+
+    `;
+
+    bouton.addEventListener(
+        "click",
+        () => action(bouton)
+    );
+
+    return bouton;
+}
+
+
+// Ajouter les actions aux routines
+
+const creerLigneRoutineAvantActions =
+    creerLigneRoutine;
+
+creerLigneRoutine = function(routine) {
+
+    const ligne =
+        creerLigneRoutineAvantActions(routine);
+
+    const actions =
+        document.createElement("div");
+
+    actions.className =
+        "actions-ligne-routine";
+
+
+    const modifier =
+        creerBoutonActionRoutine(
+
+            "modifier",
+
+            "Modifier la routine",
+
+            () => modifierRoutine(routine)
+        );
+
+
+    const suspendre =
+        creerBoutonActionRoutine(
+
+            routine.active
+                ? "pause"
+                : "reprendre",
+
+            routine.active
+                ? "Suspendre la routine"
+                : "Réactiver la routine",
+
+            bouton =>
+                changerStatutRoutine(
+                    routine,
+                    bouton
+                )
+        );
+
+
+    const supprimer =
+        creerBoutonActionRoutine(
+
+            "supprimer",
+
+            "Supprimer la routine",
+
+            bouton =>
+                supprimerRoutine(
+                    routine,
+                    bouton
+                )
+        );
+
+
+    actions.append(
+        modifier,
+        suspendre,
+        supprimer
+    );
+
+    ligne.appendChild(actions);
+
+    return ligne;
+};
+
+
+// Réinitialiser le mode modification
+
+const ouvrirRoutineAvantModification =
+    ouvrirRoutine;
+
+ouvrirRoutine = function() {
+
+    if (
+        enregistrementRoutineEnCours ||
+        actionRoutineEnCours
+    ) return;
+
+    routineEnModification = null;
+
+    ouvrirRoutineAvantModification();
+};
+
+
+const fermerRoutineAvantModification =
+    fermerRoutine;
+
+fermerRoutine = function() {
+
+    routineEnModification = null;
+
+    fermerRoutineAvantModification();
+};
+
+
+// Ouvrir une routine existante
+
+function modifierRoutine(routine) {
+
+    if (
+        enregistrementRoutineEnCours ||
+        actionRoutineEnCours
+    ) return;
+
+
+    ouvrirRoutine();
+
+    routineEnModification = routine;
+
+
+    document.getElementById(
+        "titre-formulaire-routine"
+    ).textContent = "Modifier ma routine";
+
+
+    document.getElementById(
+        "routine-titre"
+    ).value = routine.title;
+
+
+    activiteRoutine.value =
+        routine.category;
+
+
+    frequenceRoutine.value =
+        routine.frequency;
+
+
+    if (routine.week_type) {
+
+        document.getElementById(
+            "routine-type-semaine"
+        ).value = routine.week_type;
+    }
+
+
+    joursRoutineSelectionnes.clear();
+
+    (routine.weekdays || []).forEach(jour => {
+
+        joursRoutineSelectionnes.add(
+            Number(jour)
+        );
+
+    });
+
+
+    document.getElementById(
+        "routine-heure"
+    ).value = routine.routine_time
+
+        ? routine.routine_time.slice(0, 5)
+
+        : "";
+
+
+    document.getElementById(
+        "routine-notes"
+    ).value = routine.notes || "";
+
+
+    afficherJoursRoutine();
+
+    actualiserCouleurRoutine();
+
+    actualiserOptionsRoutine();
+}
+
+
+// Enregistrer les modifications
+
+// Ce gestionnaire intercepte uniquement
+// les modifications de routines existantes.
+
+fenetreRoutine.addEventListener(
+
+    "submit",
+
+    async event => {
+
+        if (!routineEnModification) return;
+
+
+        event.preventDefault();
+
+        event.stopImmediatePropagation();
+
+
+        if (enregistrementRoutineEnCours) return;
+
+
+        const routine = routineEnModification;
+
+
+        const message = document.getElementById(
+            "message-formulaire-routine"
+        );
+
+        message.textContent = "";
+
+
+        const titre = document.getElementById(
+            "routine-titre"
+        ).value.trim();
+
+
+        const activite = activiteRoutine.value;
+
+        const frequence = frequenceRoutine.value;
+
+
+        const jours = frequence === "daily"
+
+            ? []
+
+            : Array.from(
+                joursRoutineSelectionnes
+            ).sort((a, b) => a - b);
+
+
+        const typeSemaine =
+            frequence === "week_type"
+
+                ? document.getElementById(
+                    "routine-type-semaine"
+                ).value.trim()
+
+                : null;
+
+
+        const heure = document.getElementById(
+            "routine-heure"
+        ).value || null;
+
+
+        const notes = document.getElementById(
+            "routine-notes"
+        ).value.trim();
+
+
+        if (!titre) {
+
+            message.textContent =
+                "Indique le nom de ta routine.";
+
+            return;
+        }
+
+
+        if (
+            frequence === "weekly" &&
+            jours.length === 0
+        ) {
+
+            message.textContent =
+                "Sélectionne au moins un jour.";
+
+            return;
+        }
+
+
+        if (
+            frequence === "week_type" &&
+            !typeSemaine
+        ) {
+
+            message.textContent =
+                "Sélectionne un type de semaine.";
+
+            return;
+        }
+
+
+        const boutonEnregistrer =
+            document.getElementById(
+                "enregistrer-routine"
+            );
+
+        const boutonAnnuler =
+            document.getElementById(
+                "annuler-routine"
+            );
+
+
+        enregistrementRoutineEnCours = true;
+
+        boutonEnregistrer.disabled = true;
+
+        boutonAnnuler.disabled = true;
+
+        boutonEnregistrer.textContent =
+            "Enregistrement…";
+
+
+        try {
+
+            const session = await sessionActive();
+
+            if (!session) {
+
+                throw new Error(
+                    "Session indisponible"
+                );
+            }
+
+
+            const modifications = {
+
+                title: titre,
+
+                category: activite,
+
+                frequency: frequence,
+
+                weekdays: jours,
+
+                week_type: typeSemaine,
+
+                routine_time: heure,
+
+                notes: notes,
+
+                updated_at:
+                    new Date().toISOString()
+
+            };
+
+
+            // Si l'activité change,
+            // placer la routine en fin de rubrique
+
+            if (activite !== routine.category) {
+
+                const positions =
+                    routinesEnregistrees
+
+                        .filter(
+                            r => r.category === activite
+                        )
+
+                        .map(
+                            r => Number(r.position) || 0
+                        );
+
+
+                modifications.position =
+                    Math.max(-1, ...positions) + 1;
+            }
+
+
+            const { error } = await db
+
+                .from("routines")
+
+                .update(modifications)
+
+                .eq("id", routine.id)
+
+                .eq("user_id", session.user.id)
+
+                .select("id")
+
+                .single();
+
+
+            if (error) throw error;
+
+
+            fermerRoutine();
+
+
+            // Ouvrir la rubrique de destination
+
+            rubriquesRoutinesOuvertes.add(
+                activite
+            );
+
+            listeRoutines.querySelectorAll(
+                ".rubrique-routines"
+            ).forEach(rubrique => {
+
+                if (
+                    rubrique.dataset.activite
+                    !== activite
+                ) return;
+
+
+                rubrique.querySelector(
+                    ".contenu-activite-routines"
+                ).hidden = false;
+
+
+                rubrique.querySelector(
+                    ".entete-activite-routines"
+                ).setAttribute(
+                    "aria-expanded",
+                    "true"
+                );
+
+            });
+
+
+            await chargerRoutines();
+
+
+        } catch (error) {
+
+            console.error(error);
+
+            message.textContent =
+                "Impossible de modifier la routine. Réessaie.";
+
+
+        } finally {
+
+            enregistrementRoutineEnCours = false;
+
+            boutonEnregistrer.disabled = false;
+
+            boutonAnnuler.disabled = false;
+
+            boutonEnregistrer.textContent =
+                "Enregistrer";
+        }
+
+    },
+
+    true
+
+);
+
+
+// Suspendre ou réactiver une routine
+
+async function changerStatutRoutine(
+    routine,
+    bouton
+) {
+
+    if (
+        actionRoutineEnCours ||
+        enregistrementRoutineEnCours
+    ) return;
+
+
+    actionRoutineEnCours = true;
+
+    bouton.disabled = true;
+
+
+    try {
+
+        const session = await sessionActive();
+
+        if (!session) {
+
+            throw new Error(
+                "Session indisponible"
+            );
+        }
+
+
+        const { error } = await db
+
+            .from("routines")
+
+            .update({
+
+                active: !routine.active,
+
+                updated_at:
+                    new Date().toISOString()
+
+            })
+
+            .eq("id", routine.id)
+
+            .eq("user_id", session.user.id)
+
+            .select("id")
+
+            .single();
+
+
+        if (error) throw error;
+
+
+        await chargerRoutines();
+
+
+    } catch (error) {
+
+        console.error(error);
+
+        document.getElementById(
+            "message-routines"
+        ).textContent =
+            "Impossible de changer le statut de la routine.";
+
+
+    } finally {
+
+        actionRoutineEnCours = false;
+
+        bouton.disabled = false;
+    }
+}
+
+
+// Supprimer définitivement une routine
+
+async function supprimerRoutine(
+    routine,
+    bouton
+) {
+
+    if (
+        actionRoutineEnCours ||
+        enregistrementRoutineEnCours
+    ) return;
+
+
+    const confirmation = window.confirm(
+
+        'Supprimer définitivement la routine « ' +
+
+        routine.title +
+
+        ' » ?\n\n' +
+
+        'Les Post-it déjà créés seront conservés.'
+
+    );
+
+
+    if (!confirmation) return;
+
+
+    actionRoutineEnCours = true;
+
+    bouton.disabled = true;
+
+
+    try {
+
+        const session = await sessionActive();
+
+        if (!session) {
+
+            throw new Error(
+                "Session indisponible"
+            );
+        }
+
+
+        const { error } = await db
+
+            .from("routines")
+
+            .delete()
+
+            .eq("id", routine.id)
+
+            .eq("user_id", session.user.id)
+
+            .select("id")
+
+            .single();
+
+
+        if (error) throw error;
+
+
+        await chargerRoutines();
+
+
+    } catch (error) {
+
+        console.error(error);
+
+        document.getElementById(
+            "message-routines"
+        ).textContent =
+            "Impossible de supprimer la routine.";
+
+
+    } finally {
+
+        actionRoutineEnCours = false;
+
+        bouton.disabled = false;
+    }
+}
+
+
+// Actualiser les routines avec leurs actions
+
+afficherRoutinesEnregistrees();
