@@ -2518,3 +2518,284 @@ db.auth.onAuthStateChange((event, session) => {
 });
 
 installerActionsOccurrencesRdv();
+
+// MON ESSENTIEL
+// Choix de la portée des modifications
+
+const stylePorteeRdv = document.createElement("style");
+
+stylePorteeRdv.textContent = `
+
+    .choix-portee-rdv {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: white;
+        border: 1px solid #E8DED0;
+        border-radius: 9px;
+        padding: 14px;
+        margin-bottom: 10px;
+        cursor: pointer;
+        font-size: 14px;
+    }
+
+    .choix-portee-rdv input {
+        width: auto;
+        margin: 0;
+        accent-color: #65564A;
+    }
+
+    .choix-portee-rdv span {
+        flex: 1;
+    }
+
+    .description-portee-rdv {
+        font-size: 14px;
+        color: #89796B;
+        margin-bottom: 20px;
+    }
+
+`;
+
+document.head.appendChild(stylePorteeRdv);
+
+
+// Création de la fenêtre de choix
+
+const fenetrePorteeRdv =
+    document.createElement("div");
+
+fenetrePorteeRdv.className = "fenetre-rdv";
+fenetrePorteeRdv.hidden = true;
+
+fenetrePorteeRdv.innerHTML = `
+
+    <form id="formulaire-portee-rdv"
+          class="formulaire-rdv">
+
+        <h2 id="titre-portee-rdv">
+            Rendez-vous récurrent
+        </h2>
+
+        <p class="description-portee-rdv"
+           id="description-portee-rdv">
+            Quels rendez-vous sont concernés ?
+        </p>
+
+        <label class="choix-portee-rdv">
+
+            <input type="radio"
+                   name="portee-rdv"
+                   value="unique"
+                   checked>
+
+            <span>
+                Uniquement ce rendez-vous
+            </span>
+
+        </label>
+
+        <label class="choix-portee-rdv">
+
+            <input type="radio"
+                   name="portee-rdv"
+                   value="suivants">
+
+            <span>
+                Ce rendez-vous et les suivants
+            </span>
+
+        </label>
+
+        <label class="choix-portee-rdv">
+
+            <input type="radio"
+                   name="portee-rdv"
+                   value="tous">
+
+            <span>
+                Toute la série
+            </span>
+
+        </label>
+
+        <p id="message-portee-rdv"
+           class="message-formulaire-rdv"
+           role="status"></p>
+
+        <div class="actions-formulaire-rdv">
+
+            <button type="button"
+                    id="annuler-portee-rdv"
+                    class="annuler-rdv">
+                Annuler
+            </button>
+
+            <button type="submit"
+                    id="continuer-portee-rdv"
+                    class="enregistrer-rdv">
+                Continuer
+            </button>
+
+        </div>
+
+    </form>
+
+`;
+
+document.body.appendChild(fenetrePorteeRdv);
+
+
+// Variables de la fenêtre
+
+const formulairePorteeRdv =
+    document.getElementById("formulaire-portee-rdv");
+
+let choixRdvActif = null;
+
+
+// Ouvrir la fenêtre
+
+function ouvrirChoixPorteeRdv(rdv, action, bouton) {
+
+    if (
+        enregistrementRdvEnCours ||
+        suppressionRdvEnCours
+    ) return;
+
+    formulairePorteeRdv.reset();
+
+    choixRdvActif = {
+        rdv,
+        action,
+        bouton
+    };
+
+    document.getElementById("titre-portee-rdv")
+        .textContent =
+            action === "modifier"
+                ? "Modifier un rendez-vous"
+                : "Supprimer un rendez-vous";
+
+    document.getElementById("description-portee-rdv")
+        .textContent =
+            rdv.title +
+            " — Quels rendez-vous sont concernés ?";
+
+    document.getElementById("message-portee-rdv")
+        .textContent = "";
+
+    fenetrePorteeRdv.hidden = false;
+}
+
+
+// Fermer la fenêtre
+
+function fermerChoixPorteeRdv() {
+
+    fenetrePorteeRdv.hidden = true;
+
+    choixRdvActif = null;
+
+    formulairePorteeRdv.reset();
+}
+
+document.getElementById("annuler-portee-rdv")
+    .addEventListener(
+        "click",
+        fermerChoixPorteeRdv
+    );
+
+
+// Conserver les fonctions déjà validées
+
+const modifierOccurrenceRdvOriginal =
+    modifierOccurrenceRdv;
+
+const supprimerOccurrenceRdvOriginal =
+    supprimerOccurrenceRdv;
+
+
+// Rediriger les boutons vers la fenêtre de choix
+
+modifierOccurrenceRdv = function(rdv) {
+
+    ouvrirChoixPorteeRdv(
+        rdv,
+        "modifier",
+        null
+    );
+};
+
+supprimerOccurrenceRdv = function(rdv, bouton) {
+
+    ouvrirChoixPorteeRdv(
+        rdv,
+        "supprimer",
+        bouton
+    );
+};
+
+
+// Traiter le choix
+
+formulairePorteeRdv.addEventListener(
+    "submit",
+    async event => {
+
+        event.preventDefault();
+
+        if (!choixRdvActif) return;
+
+        const portee =
+            formulairePorteeRdv.querySelector(
+                'input[name="portee-rdv"]:checked'
+            ).value;
+
+        const {
+            rdv,
+            action,
+            bouton
+        } = choixRdvActif;
+
+        // Modification ou suppression ponctuelle
+
+        if (portee === "unique") {
+
+            fermerChoixPorteeRdv();
+
+            if (action === "modifier") {
+
+                modifierOccurrenceRdvOriginal(rdv);
+
+            } else {
+
+                await supprimerOccurrenceRdvOriginal(
+                    rdv,
+                    bouton
+                );
+            }
+
+            return;
+        }
+
+        // Les autres possibilités seront
+        // activées à la prochaine étape.
+
+        document.getElementById("message-portee-rdv")
+            .textContent =
+                "Cette option sera disponible à la prochaine étape.";
+
+    }
+);
+
+
+// Fermer la fenêtre à la déconnexion
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (!session) {
+
+        fermerChoixPorteeRdv();
+    }
+});
