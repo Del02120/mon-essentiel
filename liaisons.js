@@ -289,3 +289,57 @@ db.auth.onAuthStateChange((event, session) => {
 // Premier affichage
 
 actualiserTypesSemainesVisibles();
+
+// Stabiliser l'affichage des bandeaux
+
+const afficherBandeauAvantStabilisation =
+    afficherBandeauSemaine;
+
+afficherBandeauSemaine = function (
+    conteneur,
+    semaine,
+    action = null
+) {
+
+    const type =
+        semaine?.week_type || "À définir";
+
+    const precision =
+        semaine?.notes || "";
+
+    const titreActuel = conteneur.querySelector(
+        ".titre-type-semaine"
+    )?.textContent;
+
+    const precisionActuelle = conteneur.querySelector(
+        ".precision-type-semaine"
+    )?.textContent || "";
+
+    // Conserver les bandeaux identiques
+    // de l'accueil et du planning
+
+    if (
+        !action &&
+        titreActuel === type &&
+        precisionActuelle === precision
+    ) return;
+
+    afficherBandeauAvantStabilisation(
+        conteneur,
+        semaine,
+        action
+    );
+};
+
+
+// Charger le planning dès son ouverture
+
+ongletPlanningLiaisons.removeEventListener(
+    "click",
+    actualiserSemainePlanning
+);
+
+ongletPlanningLiaisons.addEventListener(
+    "click",
+    () => chargerPlanning()
+);
