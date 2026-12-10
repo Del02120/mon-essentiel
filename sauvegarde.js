@@ -209,3 +209,441 @@ db.auth.onAuthStateChange(() => {
 // INITIALISATION
 
 afficherDerniereSauvegarde();
+// ==================================================
+// RESTAURATION — SELECTION ET VERIFICATION
+// ==================================================
+
+const tablesRestauration = [
+    "tasks",
+    "appointments",
+    "appointment_series",
+    "appointment_exceptions",
+    "routines",
+    "routine_occurrences",
+    "ideas",
+    "weeks",
+    "settings"
+];
+
+let fichierRestaurationValide = null;
+let lectureRestaurationEnCours = false;
+
+const boutonRestauration =
+    document.getElementById("restaurer-parametres");
+
+const fenetreRestauration =
+    document.createElement("div");
+
+fenetreRestauration.className = "fenetre-postit";
+fenetreRestauration.style.zIndex = "1300";
+fenetreRestauration.hidden = true;
+
+fenetreRestauration.innerHTML = `
+
+    <div class="formulaire-postit"
+         style="max-height:85vh;overflow-y:auto;">
+
+        <h3>Restaurer mes données</h3>
+
+        <p class="precision-parametres">
+            Sélectionne un fichier de sauvegarde
+            de Mon essentiel.
+        </p>
+
+        <input type="file"
+               id="fichier-restauration"
+               accept=".json,application/json"
+               style="margin-top:15px;">
+
+        <div id="recapitulatif-restauration"
+             hidden
+             style="background:#FAF8F3;
+                    padding:15px;
+                    border-radius:9px;
+                    line-height:1.8;
+                    font-size:14px;">
+        </div>
+
+        <p id="message-restauration"
+           role="status"
+           style="font-size:13px;
+                  line-height:1.6;">
+        </p>
+
+        <p style="color:#A66D39;
+                  font-size:13px;
+                  line-height:1.6;">
+
+            Attention : la restauration remplacera
+            les données actuelles sur tous
+            tes appareils.
+
+        </p>
+
+        <div class="actions-formulaire">
+
+            <button type="button"
+                    id="annuler-restauration">
+                Annuler
+            </button>
+
+            <button type="button"
+                    id="valider-restauration"
+                    disabled>
+                Restaurer
+            </button>
+
+        </div>
+
+    </div>
+
+`;
+
+document.body.appendChild(fenetreRestauration);
+
+const champFichierRestauration =
+    document.getElementById("fichier-restauration");
+
+const recapitulatifRestauration =
+    document.getElementById("recapitulatif-restauration");
+
+const messageRestauration =
+    document.getElementById("message-restauration");
+
+const boutonValiderRestauration =
+    document.getElementById("valider-restauration");
+
+const boutonAnnulerRestauration =
+    document.getElementById("annuler-restauration");
+
+
+// OUVERTURE DE LA FENETRE
+
+function ouvrirRestauration() {
+
+    if (sauvegardeEnCours) return;
+
+    fichierRestaurationValide = null;
+
+    champFichierRestauration.value = "";
+
+    recapitulatifRestauration.replaceChildren();
+
+    recapitulatifRestauration.hidden = true;
+
+    messageRestauration.textContent = "";
+
+    boutonValiderRestauration.disabled = true;
+
+    fenetreRestauration.hidden = false;
+
+}
+
+
+// FERMETURE DE LA FENETRE
+
+function fermerRestauration() {
+
+    if (lectureRestaurationEnCours) return;
+
+    fichierRestaurationValide = null;
+
+    champFichierRestauration.value = "";
+
+    fenetreRestauration.hidden = true;
+
+}
+
+
+// VERIFICATION DU FICHIER
+
+async function verifierFichierRestauration() {
+
+    if (lectureRestaurationEnCours) return;
+
+    fichierRestaurationValide = null;
+
+    recapitulatifRestauration.hidden = true;
+
+    boutonValiderRestauration.disabled = true;
+
+    messageRestauration.textContent = "";
+
+    const fichier =
+        champFichierRestauration.files[0];
+
+    if (!fichier) return;
+
+    lectureRestaurationEnCours = true;
+
+    champFichierRestauration.disabled = true;
+
+    boutonAnnulerRestauration.disabled = true;
+
+    messageRestauration.style.color = "#89796B";
+
+    messageRestauration.textContent =
+        "Vérification du fichier…";
+
+    try {
+
+        const session = await sessionActive();
+
+        if (!session) {
+            throw new Error(
+                "Utilisateur non connecté."
+            );
+        }
+
+        const sauvegarde =
+            JSON.parse(await fichier.text());
+
+        if (
+            !sauvegarde ||
+            sauvegarde.application !== "Mon essentiel" ||
+            sauvegarde.version !== 1 ||
+            !sauvegarde.donnees
+        ) {
+
+            throw new Error(
+                "Ce fichier n'est pas une sauvegarde " +
+                "compatible avec Mon essentiel."
+            );
+
+        }
+
+        const dateSauvegarde =
+            new Date(sauvegarde.date_sauvegarde);
+
+        if (
+            typeof sauvegarde.date_sauvegarde !== "string" ||
+            Number.isNaN(dateSauvegarde.getTime())
+        ) {
+
+            throw new Error(
+                "Date de sauvegarde incorrecte."
+            );
+
+        }
+
+        for (const table of tablesRestauration) {
+
+            const lignes =
+                sauvegarde.donnees[table];
+
+            if (!Array.isArray(lignes)) {
+
+                throw new Error(
+                    "Sauvegarde incomplète : " + table
+                );
+
+            }
+
+            for (const ligne of lignes) {
+
+                if (
+                    !ligne ||
+                    typeof ligne !== "object" ||
+                    Array.isArray(ligne) ||
+                    ligne.user_id !== session.user.id
+                ) {
+
+                    throw new Error(
+                        "Ce fichier contient des données " +
+                        "invalides ou appartenant " +
+                        "à un autre compte."
+                    );
+
+                }
+
+            }
+
+        }
+
+        const sessionActuelle =
+            await sessionActive();
+
+        if (
+            !sessionActuelle ||
+            sessionActuelle.user.id !== session.user.id ||
+            fenetreRestauration.hidden
+        ) {
+
+            throw new Error(
+                "La session a changé."
+            );
+
+        }
+
+        fichierRestaurationValide = sauvegarde;
+
+        afficherRecapitulatifRestauration(
+            sauvegarde
+        );
+
+        messageRestauration.style.color = "#668461";
+
+        messageRestauration.textContent =
+            "Format du fichier vérifié. " +
+            "Aucune donnée n'a été modifiée.";
+
+    } catch (error) {
+
+        fichierRestaurationValide = null;
+
+        recapitulatifRestauration.hidden = true;
+
+        messageRestauration.style.color = "#B65B5B";
+
+        messageRestauration.textContent =
+            error instanceof SyntaxError
+                ? "Ce fichier JSON est illisible."
+                : error.message;
+
+    } finally {
+
+        lectureRestaurationEnCours = false;
+
+        champFichierRestauration.disabled = false;
+
+        boutonAnnulerRestauration.disabled = false;
+
+    }
+
+}
+
+
+// AFFICHAGE DU RECAPITULATIF
+
+function afficherRecapitulatifRestauration(
+    sauvegarde
+) {
+
+    const donnees = sauvegarde.donnees;
+
+    const date =
+        new Date(sauvegarde.date_sauvegarde);
+
+    recapitulatifRestauration.replaceChildren();
+
+    const titre = document.createElement("strong");
+
+    titre.textContent =
+        "Sauvegarde du " +
+        date.toLocaleString("fr-FR");
+
+    recapitulatifRestauration.appendChild(titre);
+
+    const elements = [
+
+        [
+            "Post-it du planning",
+            donnees.tasks.filter(
+                tache => tache.task_date !== null
+            ).length
+        ],
+
+        [
+            "Post-it de la réserve",
+            donnees.tasks.filter(
+                tache => tache.task_date === null
+            ).length
+        ],
+
+        [
+            "Routines",
+            donnees.routines.length
+        ],
+
+        [
+            "Rendez-vous simples",
+            donnees.appointments.length
+        ],
+
+        [
+            "Séries de rendez-vous récurrents",
+            donnees.appointment_series.length
+        ],
+
+        [
+            "Notes",
+            donnees.ideas.length
+        ],
+
+        [
+            "Semaines enregistrées",
+            donnees.weeks.length
+        ]
+
+    ];
+
+    for (const [nom, nombre] of elements) {
+
+        const ligne = document.createElement("div");
+
+        ligne.style.display = "flex";
+
+        ligne.style.justifyContent = "space-between";
+
+        ligne.style.gap = "12px";
+
+        const libelle =
+            document.createElement("span");
+
+        libelle.textContent = nom;
+
+        const valeur =
+            document.createElement("strong");
+
+        valeur.textContent = nombre;
+
+        ligne.append(libelle, valeur);
+
+        recapitulatifRestauration.appendChild(ligne);
+
+    }
+
+    recapitulatifRestauration.hidden = false;
+
+}
+
+
+// ACTIVATION DES BOUTONS
+
+boutonRestauration.addEventListener(
+    "click",
+    event => {
+
+        event.preventDefault();
+
+        event.stopImmediatePropagation();
+
+        ouvrirRestauration();
+
+    },
+    true
+);
+
+champFichierRestauration.addEventListener(
+    "change",
+    verifierFichierRestauration
+);
+
+boutonAnnulerRestauration.addEventListener(
+    "click",
+    fermerRestauration
+);
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (!session) {
+
+        fichierRestaurationValide = null;
+
+        fenetreRestauration.hidden = true;
+
+        boutonValiderRestauration.disabled = true;
+
+    }
+
+});
