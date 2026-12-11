@@ -473,6 +473,7 @@
             const change=!pret || compte!==uid || JSON.stringify(valeurs)!==JSON.stringify(donnees);
             compte=uid; donnees=valeurs; pret=true; statut.textContent="";
             if(change) rendreListe();
+            afficherRappels();
         } catch(e) {
             if(token!==generation) return;
             pret=false; statut.textContent="Impossible de charger les anniversaires. Réessaie."; rendreListe();
@@ -490,7 +491,7 @@
             if(error) throw error;
             if(token!==generation) return;
             if(!Array.isArray(data)) throw Error("Réponse invalide");
-            donnees=data; succes=true; statut.textContent=""; afficherListe();
+            donnees=data; succes=true; statut.textContent=""; afficherListe(); afficherRappels();
         } catch(e) {
             if(token!==generation) return;
             const texte="Enregistrement non confirmé. Actualise la liste avant de réessayer.";
@@ -516,12 +517,70 @@
     document.getElementById("annuler-anniversaire").addEventListener("click",()=>charger());
     db.auth.onAuthStateChange((event,session)=>{
         if(!session || (compte && compte!==session.user.id)) {
-            generation++; donnees=[]; compte=null; pret=false; occupe=false; fenetre.hidden=true; rappel.hidden=true; statut.textContent=""; afficherListe(); verrouiller(false);
+            generation++; donnees=[]; compte=null; pret=false; occupe=false; fenetre.hidden=true; rappel.hidden=true; statut.textContent=""; afficherListe(); verrouiller(false); afficherRappels();
         }
         if(session) setTimeout(charger,0);
     });
     window.addEventListener("focus",charger);
     document.addEventListener("visibilitychange",()=>{if(!document.hidden) charger();});
-    setInterval(()=>{if(!document.hidden && !fenetre.hidden) charger();},15000);
+    setInterval(()=>{if(!document.hidden) { afficherRappels(); charger(); }},15000);
+    // Affichage annuel, sans créer de rendez-vous ni de tâches.
+    function anniversairesDuJour(date) {
+        const [a,m,j] = date.split("-").map(Number);
+        return donnees.filter(x => {
+            if (x.annee && a < x.annee) return false;
+            const dernier = new Date(a,x.mois,0).getDate();
+            return x.mois === m && Math.min(x.jour,dernier) === j;
+        });
+    }
+    function texteAnniversaires(date) {
+        const a = Number(date.slice(0,4));
+        return anniversairesDuJour(date).map(x => x.nom + (x.annee ? " ("+(a-x.annee)+" ans)" : "")).join(" · ");
+    }
+    function ligneRappel(element,date) {
+        const texte = texteAnniversaires(date);
+        element.replaceChildren();
+        element.hidden = !texte;
+        if (!texte) return;
+        element.innerHTML = gateau;
+        const span = document.createElement("span");
+        span.textContent = "Anniversaire : " + texte;
+        element.append(span);
+    }
+    const detail = document.createElement("div");
+    detail.className = "rappel-anniversaire-accueil";
+    detail.style.marginBottom = "10px";
+    detail.hidden = true;
+    document.getElementById("liste-rdv-agenda").before(detail);
+    const grille = document.getElementById("grille-agenda");
+    const styleRappels = document.createElement("style");
+    styleRappels.textContent = `.marque-anniversaire {display:inline-flex;color:#956477;align-items:center;margin-left:3px;vertical-align:middle} .marque-anniversaire svg {width:13px;height:13px} .jour-selectionne-agenda .marque-anniversaire {color:white} .rappel-anniversaire-accueil span {overflow-wrap:anywhere;min-width:0}`;
+    document.head.append(styleRappels);
+    function afficherRappels() {
+        ligneRappel(rappel,dateLocale());
+        ligneRappel(detail,jourSelectionneAgenda);
+        grille.querySelectorAll(".jour-agenda").forEach(b => {
+            const numero = b.firstElementChild;
+            if (!numero) return;
+            const j = Number(numero.firstChild?.textContent);
+            if (!Number.isInteger(j) || j<1 || j>31) return;
+            const date = dateLocale(new Date(moisAgenda.getFullYear(),moisAgenda.getMonth(),j));
+            const texte = texteAnniversaires(date);
+            let marque = numero.querySelector(".marque-anniversaire");
+            if (!texte) { marque?.remove(); return; }
+            if (!marque) {
+                marque = document.createElement("span");
+                marque.className = "marque-anniversaire";
+                marque.innerHTML = gateau;
+                numero.append(marque);
+            }
+            marque.title = "Anniversaire : " + texte;
+            marque.setAttribute("aria-label",marque.title);
+        });
+    }
+    // Observer uniquement la reconstruction de la grille, pas nos propres icônes.
+    new MutationObserver(afficherRappels).observe(grille,{childList:true});
+    document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{afficherRappels();charger();}));
+    afficherRappels();
     rendreListe(); charger();
 })();
