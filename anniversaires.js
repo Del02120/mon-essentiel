@@ -301,7 +301,7 @@
         const ancienJour = Number(jour.value) || 1;
 
         const nombreJours = new Date(
-            Number(annee.value) || 2000,
+            2000,
             Number(mois.value),
             0
         ).getDate();
@@ -324,6 +324,9 @@
     actualiserJours();
 
     function afficherListe() {
+        edition = null;
+        versionEdition = null;
+        rendreListe();
         formulaire.hidden = true;
         liste.hidden = false;
         ajouter.hidden = false;
@@ -336,6 +339,7 @@
     }
 
     function fermer() {
+        if (occupe) return;
         fenetre.hidden = true;
         afficherListe();
         bouton.focus();
@@ -344,6 +348,7 @@
     bouton.addEventListener("click", () => {
         afficherListe();
         fenetre.hidden = false;
+        charger();
 
         document.getElementById(
             "fermer-anniversaires"
@@ -355,6 +360,10 @@
 
     ajouter.addEventListener("click", () => {
 
+        if (!pret || occupe) return;
+        edition = null;
+        versionEdition = JSON.stringify(donnees);
+        document.getElementById("titre-formulaire-anniversaire").textContent = "Nouvel anniversaire";
         liste.hidden = true;
         ajouter.hidden = true;
         formulaire.hidden = false;
@@ -383,16 +392,6 @@
         }
     });
 
-    formulaire.addEventListener("submit", event => {
-
-        event.preventDefault();
-
-        document.getElementById(
-            "message-anniversaire"
-        ).textContent =
-            "Interface prête. Enregistrement à venir.";
-    });
-
     // Emplacement discret sous la date de l'accueil
 
     const rappel = document.createElement("div");
@@ -403,15 +402,126 @@
 
     document.getElementById("date-jour").after(rappel);
 
-    // Fermer la fenêtre à la déconnexion
-
-    db.auth.onAuthStateChange((event, session) => {
-        if (!session) {
-            fenetre.hidden = true;
-            rappel.hidden = true;
-            afficherListe();
+    // Données privées et synchronisation
+    let donnees = [], compte = null, pret = false, occupe = false;
+    let edition = null, versionEdition = null, generation = 0;
+    const nom = document.getElementById("nom-anniversaire");
+    const message = document.getElementById("message-anniversaire");
+    const statut = document.createElement("p");
+    statut.className = "placeholder";
+    statut.setAttribute("role", "status");
+    liste.before(statut);
+    const controls = [...fenetre.querySelectorAll("button,input,select")];
+    function verrouiller(v) {
+        occupe = v;
+        controls.forEach(c => c.disabled = v);
+        ajouter.disabled = v || !pret;
+        liste.querySelectorAll("button").forEach(c => c.disabled = v || !pret);
+    }
+    function action(label, symbole, fn) {
+        const b = document.createElement("button");
+        b.type = "button"; b.textContent = symbole;
+        b.title = label; b.setAttribute("aria-label", label);
+        b.style.cssText = "border:0;background:transparent;color:#65564A;font-size:19px;min-width:36px;min-height:36px;cursor:pointer";
+        b.disabled = occupe || !pret;
+        b.addEventListener("click", fn); return b;
+    }
+    function rendreListe() {
+        liste.replaceChildren();
+        if (!donnees.length) {
+            const p = document.createElement("p"); p.className = "placeholder";
+            p.textContent = pret ? "Aucun anniversaire enregistré." : "Liste en attente de chargement.";
+            liste.append(p);
         }
+        let dernier = 0;
+        [...donnees].sort((a,b)=>a.mois-b.mois || a.jour-b.jour || a.nom.localeCompare(b.nom,"fr")).forEach(a=>{
+            if (a.mois !== dernier) {
+                const h = document.createElement("p"); h.className="placeholder";
+                h.textContent = nomsMois[a.mois-1].toUpperCase(); liste.append(h); dernier=a.mois;
+            }
+            const ligne = document.createElement("div");
+            ligne.style.cssText="display:flex;align-items:center;gap:6px;background:#F0CCD5;border-radius:9px;padding:8px;margin-bottom:6px";
+            const texte=document.createElement("div"); texte.style.cssText="flex:1;min-width:0;overflow-wrap:anywhere";
+            const titre=document.createElement("strong"); titre.textContent=a.nom;
+            const detail=document.createElement("div"); detail.style.fontSize="13px";
+            const age=new Date().getFullYear()-a.annee;
+            detail.textContent=`${a.jour} ${nomsMois[a.mois-1].toLowerCase()}`+(a.annee ? ` · ${age} ans cette année` : "");
+            texte.append(titre,detail); ligne.append(texte,action("Modifier "+a.nom,"✎",()=>modifier(a)),action("Supprimer "+a.nom,"×",()=>supprimer(a))); liste.append(ligne);
+        });
+        ajouter.disabled = occupe || !pret;
+    }
+    function modifier(a) {
+        if (occupe || !pret) return;
+        edition=a.id; versionEdition=JSON.stringify(donnees);
+        formulaire.reset(); nom.value=a.nom; mois.value=a.mois; annee.value=a.annee ?? "";
+        actualiserJours(); jour.value=a.jour;
+        document.getElementById("titre-formulaire-anniversaire").textContent="Modifier un anniversaire";
+        message.textContent=""; liste.hidden=true; ajouter.hidden=true; formulaire.hidden=false; nom.focus();
+    }
+    async function charger() {
+        if (occupe || !formulaire.hidden) return;
+        const token=++generation;
+        try {
+            const session=await sessionActive();
+            if(token!==generation || !session) return;
+            const uid=session.user.id;
+            const {data,error}=await db.from("settings").select("preferences").eq("user_id",uid).maybeSingle();
+            if(token!==generation || occupe || !formulaire.hidden) return;
+            if(error) throw error;
+            const valeurs=data?.preferences?.anniversaires ?? [];
+            if(!Array.isArray(valeurs) || valeurs.some(a=>!a || typeof a.id!=="string" || typeof a.nom!=="string" || !Number.isInteger(a.mois) || a.mois<1 || a.mois>12 || !Number.isInteger(a.jour) || a.jour<1 || a.jour>31)) throw Error("Liste invalide");
+            const change=!pret || compte!==uid || JSON.stringify(valeurs)!==JSON.stringify(donnees);
+            compte=uid; donnees=valeurs; pret=true; statut.textContent="";
+            if(change) rendreListe();
+        } catch(e) {
+            if(token!==generation) return;
+            pret=false; statut.textContent="Impossible de charger les anniversaires. Réessaie."; rendreListe();
+        }
+    }
+    async function enregistrer(nouveaux, version) {
+        if(occupe || !pret) return;
+        const uid=compte; const token=++generation;
+        verrouiller(true); message.textContent=""; statut.textContent="Enregistrement…";
+        let succes=false;
+        try {
+            const session=await sessionActive();
+            if(!session || session.user.id!==uid || token!==generation) throw Error("Session modifiée");
+            const {data,error}=await db.rpc("enregistrer_anniversaires",{p_anniversaires:nouveaux,p_version_attendue:JSON.parse(version)});
+            if(error) throw error;
+            if(token!==generation) return;
+            if(!Array.isArray(data)) throw Error("Réponse invalide");
+            donnees=data; succes=true; statut.textContent=""; afficherListe();
+        } catch(e) {
+            if(token!==generation) return;
+            const texte="Enregistrement non confirmé. Actualise la liste avant de réessayer.";
+            statut.textContent=texte; message.textContent=texte;
+        } finally {
+            if(token===generation) { verrouiller(false); if(!succes && formulaire.hidden) charger(); }
+        }
+    }
+    async function supprimer(a) {
+        if(!pret || occupe || !confirm("Supprimer l’anniversaire de "+a.nom+" ?")) return;
+        await enregistrer(donnees.filter(x=>x.id!==a.id),JSON.stringify(donnees));
+    }
+    formulaire.addEventListener("submit",event=>{
+        event.preventDefault();
+        if(!pret || occupe || versionEdition===null) return;
+        const n=nom.value.trim(), j=Number(jour.value), m=Number(mois.value), y=annee.value ? Number(annee.value):null;
+        const date=new Date(2000,m-1,j); if(y!==null) date.setFullYear(y);
+        if(!n || !Number.isInteger(j) || !Number.isInteger(m) || date.getMonth()!==m-1 || date.getDate()!==j || (y!==null && (!Number.isInteger(y)||y<1||y>new Date().getFullYear()||date>new Date()))) {message.textContent="Vérifie le nom et la date de naissance.";return;}
+        const a={id:edition || crypto.randomUUID(),nom:n,jour:j,mois:m,annee:y};
+        const base=JSON.parse(versionEdition);
+        enregistrer(edition ? base.map(x=>x.id===edition?a:x):[...base,a],versionEdition);
     });
-
+    document.getElementById("annuler-anniversaire").addEventListener("click",()=>charger());
+    db.auth.onAuthStateChange((event,session)=>{
+        if(!session || (compte && compte!==session.user.id)) {
+            generation++; donnees=[]; compte=null; pret=false; occupe=false; fenetre.hidden=true; rappel.hidden=true; statut.textContent=""; afficherListe(); verrouiller(false);
+        }
+        if(session) setTimeout(charger,0);
+    });
+    window.addEventListener("focus",charger);
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden) charger();});
+    setInterval(()=>{if(!document.hidden && !fenetre.hidden) charger();},15000);
+    rendreListe(); charger();
 })();
-
