@@ -412,7 +412,7 @@ pageParametres.innerHTML = `
 
             <div class="identite-parametres">
 
-                <strong>Anne-Sophie</strong>
+                <strong>Adresse e-mail</strong>
 
                 <small id="email-parametres"></small>
 
