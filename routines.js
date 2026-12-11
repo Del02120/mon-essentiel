@@ -2529,3 +2529,398 @@ async function supprimerRoutine(
 // Actualiser les routines avec leurs actions
 
 afficherRoutinesEnregistrees();
+
+
+
+// SUPPRESSION DES ROUTINES AVEC CHOIX DES POST-IT
+
+const styleSuppressionRoutine =
+    document.createElement("style");
+
+styleSuppressionRoutine.textContent = `
+    .choix-suppression-routine {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 15px;
+        margin-bottom: 12px;
+        background: white;
+        border: 1px solid #E8DED0;
+        border-radius: 10px;
+        cursor: pointer;
+    }
+
+    .choix-suppression-routine:has(input:checked) {
+        background: #F0E8DE;
+        border-color: #B4A293;
+    }
+
+    .choix-suppression-routine input {
+        width: 18px;
+        height: 18px;
+        margin: 3px 0 0;
+        padding: 0;
+        flex-shrink: 0;
+        accent-color: #65564A;
+    }
+
+    .choix-suppression-routine strong {
+        display: block;
+        font-size: 14px;
+        font-weight: 500;
+        margin-bottom: 6px;
+    }
+
+    .choix-suppression-routine small {
+        display: block;
+        color: #89796B;
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+    #fenetre-suppression-routine {
+        z-index: 1250;
+    }
+
+    #nom-suppression-routine {
+        font-weight: 500;
+        overflow-wrap: anywhere;
+    }
+`;
+
+document.head.appendChild(styleSuppressionRoutine);
+
+
+const fenetreSuppressionRoutine =
+    document.createElement("div");
+
+fenetreSuppressionRoutine.id =
+    "fenetre-suppression-routine";
+
+fenetreSuppressionRoutine.className =
+    "fenetre-routine";
+
+fenetreSuppressionRoutine.hidden = true;
+
+fenetreSuppressionRoutine.innerHTML = `
+
+    <form class="formulaire-routine"
+          id="formulaire-suppression-routine"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="titre-suppression-routine">
+
+        <h2 id="titre-suppression-routine">
+            Supprimer cette routine
+        </h2>
+
+        <p id="nom-suppression-routine"></p>
+
+        <p class="precision-routine">
+            Que souhaites-tu faire des Post-it
+            déjà générés ?
+        </p>
+
+        <label class="choix-suppression-routine">
+
+            <input type="radio"
+                   name="choix-suppression-routine"
+                   value="conserver"
+                   checked>
+
+            <span>
+                <strong>
+                    Supprimer uniquement la routine
+                </strong>
+
+                <small>
+                    Conserver les Post-it déjà
+                    présents dans le planning.
+                </small>
+            </span>
+
+        </label>
+
+        <label class="choix-suppression-routine">
+
+            <input type="radio"
+                   name="choix-suppression-routine"
+                   value="supprimer">
+
+            <span>
+                <strong>
+                    Supprimer la routine et ses
+                    futurs Post-it
+                </strong>
+
+                <small>
+                    Supprimer les Post-it à partir
+                    d'aujourd'hui, y compris ceux
+                    déplacés ou personnalisés et
+                    ceux des réserves actuelles
+                    et futures.
+                </small>
+            </span>
+
+        </label>
+
+        <p class="precision-routine">
+            Les Post-it passés et les autres
+            tâches seront conservés.
+        </p>
+
+        <div id="message-suppression-routine"
+             class="message-formulaire-routine"
+             aria-live="polite">
+        </div>
+
+        <div class="actions-formulaire-routine">
+
+            <button type="button"
+                    id="annuler-suppression-routine"
+                    class="annuler-routine">
+                Annuler
+            </button>
+
+            <button type="submit"
+                    id="valider-suppression-routine"
+                    class="enregistrer-routine">
+                Supprimer
+            </button>
+
+        </div>
+
+    </form>
+`;
+
+document.body.appendChild(
+    fenetreSuppressionRoutine
+);
+
+
+const formulaireSuppressionRoutine =
+    document.getElementById(
+        "formulaire-suppression-routine"
+    );
+
+const boutonAnnulerSuppressionRoutine =
+    document.getElementById(
+        "annuler-suppression-routine"
+    );
+
+const boutonValiderSuppressionRoutine =
+    document.getElementById(
+        "valider-suppression-routine"
+    );
+
+const messageSuppressionRoutine =
+    document.getElementById(
+        "message-suppression-routine"
+    );
+
+let contexteSuppressionRoutine = null;
+
+
+// Ouvrir la nouvelle fenêtre
+
+supprimerRoutine = function(routine, bouton) {
+
+    if (
+        actionRoutineEnCours ||
+        enregistrementRoutineEnCours ||
+        !fenetreSuppressionRoutine.hidden
+    ) return;
+
+    contexteSuppressionRoutine = {
+        routine,
+        bouton
+    };
+
+    formulaireSuppressionRoutine.reset();
+
+    messageSuppressionRoutine.textContent = "";
+
+    document.getElementById(
+        "nom-suppression-routine"
+    ).textContent = routine.title;
+
+    fenetreSuppressionRoutine.hidden = false;
+
+    formulaireSuppressionRoutine.scrollTop = 0;
+
+    boutonAnnulerSuppressionRoutine.focus();
+};
+
+
+// Fermer sans supprimer
+
+function fermerSuppressionRoutine() {
+
+    fenetreSuppressionRoutine.hidden = true;
+
+    contexteSuppressionRoutine = null;
+
+    formulaireSuppressionRoutine.reset();
+
+    messageSuppressionRoutine.textContent = "";
+}
+
+
+boutonAnnulerSuppressionRoutine.addEventListener(
+    "click",
+    () => {
+        if (!actionRoutineEnCours) {
+            fermerSuppressionRoutine();
+        }
+    }
+);
+
+
+document.addEventListener("keydown", event => {
+
+    if (
+        event.key === "Escape" &&
+        !fenetreSuppressionRoutine.hidden &&
+        !actionRoutineEnCours
+    ) {
+        fermerSuppressionRoutine();
+    }
+});
+
+
+// Confirmer la suppression
+
+formulaireSuppressionRoutine.addEventListener(
+    "submit",
+    async event => {
+
+        event.preventDefault();
+
+        if (
+            actionRoutineEnCours ||
+            enregistrementRoutineEnCours ||
+            !contexteSuppressionRoutine
+        ) return;
+
+        const { routine, bouton } =
+            contexteSuppressionRoutine;
+
+        const choix =
+            formulaireSuppressionRoutine
+                .querySelector(
+                    'input[name="choix-suppression-routine"]:checked'
+                ).value;
+
+        const supprimerPostits =
+            choix === "supprimer";
+
+        const radios =
+            formulaireSuppressionRoutine
+                .querySelectorAll('input[type="radio"]');
+
+        actionRoutineEnCours = true;
+
+        bouton.disabled = true;
+
+        boutonAnnulerSuppressionRoutine.disabled = true;
+
+        boutonValiderSuppressionRoutine.disabled = true;
+
+        radios.forEach(radio => {
+            radio.disabled = true;
+        });
+
+        boutonValiderSuppressionRoutine.textContent =
+            "Suppression…";
+
+        messageSuppressionRoutine.textContent = "";
+
+        try {
+
+            const session = await sessionActive();
+
+            if (
+                !session ||
+                session.user.id !== routine.user_id ||
+                !contexteSuppressionRoutine ||
+                fenetreSuppressionRoutine.hidden
+            ) {
+                throw new Error("Session indisponible");
+            }
+
+            const { data, error } = await db.rpc(
+                "supprimer_routine_complete",
+                {
+                    p_routine_id: routine.id,
+                    p_supprimer_postits: supprimerPostits,
+                    p_aujourdhui: dateLocale()
+                }
+            );
+
+            if (error) throw error;
+
+            if (!data || data.success !== true) {
+                throw new Error(
+                    "Suppression non confirmée"
+                );
+            }
+
+            fermerSuppressionRoutine();
+
+            await chargerRoutines();
+
+            if (supprimerPostits) {
+
+                const nombre =
+                    data.postits_supprimes || 0;
+
+                alert(
+                    "Routine supprimée.\n\n" +
+                    nombre +
+                    (nombre > 1
+                        ? " Post-it supprimés."
+                        : " Post-it supprimé.")
+                );
+
+            }
+
+        } catch (error) {
+
+            console.error(error);
+
+            messageSuppressionRoutine.textContent =
+                "Impossible de confirmer la suppression. " +
+                "Vérifie ta connexion et actualise " +
+                "les routines avant de réessayer.";
+
+        } finally {
+
+            actionRoutineEnCours = false;
+
+            bouton.disabled = false;
+
+            boutonAnnulerSuppressionRoutine.disabled =
+                false;
+
+            boutonValiderSuppressionRoutine.disabled =
+                false;
+
+            boutonValiderSuppressionRoutine.textContent =
+                "Supprimer";
+
+            radios.forEach(radio => {
+                radio.disabled = false;
+            });
+        }
+    }
+);
+
+
+// Fermer en cas de déconnexion
+
+db.auth.onAuthStateChange((event, session) => {
+
+    if (!session) {
+        fermerSuppressionRoutine();
+    }
+});
