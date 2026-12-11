@@ -4,10 +4,7 @@
 
     const titreAccueil = document.querySelector("#accueil h2");
     const identite = document.querySelector(".identite-parametres");
-    const ancienNom = identite.querySelector("strong");
-
     titreAccueil.textContent = "Bonjour";
-    ancienNom.remove();
 
     const style = document.createElement("style");
 
