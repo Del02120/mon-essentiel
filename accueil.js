@@ -189,6 +189,22 @@ panneauJournee.innerHTML = `
     <div class="entete-journee">
         <h3>Ma journée</h3>
 
+<a href="https://del02120.github.io/so-miam/"
+   target="_blank"
+   rel="noopener"
+   style="
+      margin-left:auto;
+      background:#e6edd7;
+      color:#234832;
+      padding:10px;
+      border-radius:12px;
+      text-decoration:none;
+      font:bold 14px sans-serif;
+      white-space:nowrap;
+   ">
+   🧺 So’Miam
+</a>
+
         <button
             id="ajouter-postit"
             class="ajouter-postit"
@@ -468,7 +484,32 @@ function afficherPostit() {
         });
 
         carte.append(texte, modifier, terminer);
+if (tache.routine_id && tache.category === "Maison") {
+    const nom = tache.title.trim().toLowerCase();
+    const preparation = nom === "liste courses";
 
+    if (preparation || nom === "courses") {
+        const lien = document.createElement("a");
+
+        lien.href = "https://del02120.github.io/so-miam/" +
+            (preparation ? "#preparer" : "#courses");
+
+        lien.target = "_blank";
+        lien.rel = "noopener";
+        lien.textContent = preparation ? "🧺" : "🛒";
+
+        lien.title = preparation
+            ? "Préparer mes courses"
+            : "Voir ma liste de courses";
+
+        lien.setAttribute("aria-label", lien.title);
+
+        lien.style.cssText =
+            "font-size:21px;padding:7px;text-decoration:none";
+
+        carte.insertBefore(lien, modifier);
+    }
+}
         listePostit.appendChild(carte);
     });
 }
