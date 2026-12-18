@@ -107,10 +107,24 @@ stylePlanning.textContent = `
         box-shadow: 0 2px 3px #0000000D;
     }
 
-    .heure-planning {
+        .heure-planning {
         font-size: 11px;
         opacity: 0.8;
         margin-bottom: 4px;
+    }
+
+    .note-apercu-planning {
+        font-size: 11px;
+        line-height: 1.35;
+        color: #65564A;
+        margin-top: 4px;
+        font-weight: normal;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        overflow: hidden;
     }
 
     .ajout-planning {
@@ -494,11 +508,19 @@ function afficherPlanning(taches, lundi) {
                 carte.appendChild(heure);
             }
 
-            const titre = document.createElement("div");
+                        const titre = document.createElement("div");
 
             titre.textContent = tache.title;
 
             carte.appendChild(titre);
+
+            if (tache.notes && tache.notes.trim()) {
+                const note = document.createElement("div");
+                note.className = "note-apercu-planning";
+                note.textContent = tache.notes.trim();
+                carte.appendChild(note);
+            }
+
             liste.appendChild(carte);
         });
 
