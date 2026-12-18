@@ -76,10 +76,24 @@ styleAccueil.textContent = `
         font-size: 14px;
     }
 
-    .postit-heure {
+        .postit-heure {
         font-size: 11px;
         opacity: 0.8;
         margin-bottom: 3px;
+    }
+
+    .postit-note-apercu {
+        font-size: 12px;
+        line-height: 1.35;
+        color: #65564A;
+        margin-top: 4px;
+        font-weight: normal;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        overflow: hidden;
     }
 
     .postit-action {
@@ -451,7 +465,14 @@ function afficherPostit() {
         const titre = document.createElement("div");
         titre.textContent = tache.title;
 
-        texte.appendChild(titre);
+                texte.appendChild(titre);
+
+        if (tache.notes && tache.notes.trim()) {
+            const note = document.createElement("div");
+            note.className = "postit-note-apercu";
+            note.textContent = tache.notes.trim();
+            texte.appendChild(note);
+        }
 
         const modifier = document.createElement("button");
 
