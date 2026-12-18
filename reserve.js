@@ -475,10 +475,22 @@ styleGestionReserve.textContent = `
         color: #89796B;
     }
 
-    .titre-postit-reserve {
-
+        .titre-postit-reserve {
         font-weight: 500;
         line-height: 1.4;
+    }
+
+    .note-apercu-reserve {
+        font-size: 11px;
+        line-height: 1.35;
+        color: #65564A;
+        font-weight: normal;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        overflow: hidden;
     }
 
     .actions-postit-reserve .bouton-reserve {
@@ -843,10 +855,16 @@ function creerPostitReserve(tache) {
     );
 
 
-    carte.append(
-        titre,
-        actions
-    );
+        carte.appendChild(titre);
+
+    if (tache.notes && tache.notes.trim()) {
+        const note = document.createElement("div");
+        note.className = "note-apercu-reserve";
+        note.textContent = tache.notes.trim();
+        carte.appendChild(note);
+    }
+
+    carte.appendChild(actions);
 
 
     return carte;
