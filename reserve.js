@@ -605,6 +605,9 @@ function adapterFormulairePourReserve(actif) {
 
     champHeurePourReserve.hidden = actif;
 
+    champDatePourReserve.disabled = actif;
+
+    champHeurePourReserve.disabled = actif;
 
     champDatePourReserve.required = actif
 
