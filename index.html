@@ -307,63 +307,102 @@ input:focus {
 
     #agenda .agenda-conteneur {
         max-width: 1300px;
+    }
+
+    #agenda .colonnes-agenda {
         display: grid;
         grid-template-columns:
             minmax(0, 55fr) minmax(0, 45fr);
-        column-gap: 28px;
+        gap: 28px;
         align-items: start;
-        grid-template-areas:
-            "titre titre"
-            "navigation rendezvous"
-            "aujourdhui rendezvous"
-            "message semaine"
-            "calendrier semaine"
-            "calendrier notes"
-            "calendrier espace";
-        grid-template-rows:
-            auto auto auto auto auto auto 1fr;
     }
 
-    #agenda .agenda-conteneur > h2 {
-        grid-area: titre;
+    #agenda .colonne-agenda {
+        min-width: 0;
     }
 
     #agenda .navigation-agenda {
-        grid-area: navigation;
+        margin-top: 0;
     }
 
-    #agenda #aujourdhui-agenda {
-        grid-area: aujourdhui;
-    }
-
-    #agenda #message-agenda {
-        grid-area: message;
-    }
-
-    #agenda #grille-agenda {
-        grid-area: calendrier;
-    }
-
-    #agenda .agenda-conteneur > .panel {
-        grid-area: rendezvous;
-        min-width: 0;
-    }
-
-    #agenda .semaine-agenda + div {
-        grid-area: semaine;
-        min-width: 0;
+    #agenda #message-agenda:empty {
+        display: none;
     }
 
     #agenda .panneau-notes-agenda {
-        grid-area: notes;
-        min-width: 0;
+        margin-top: 0;
     }
 
 }
 
 </style>
 </head>
+<script>
+(function() {
 
+    const conteneur =
+        document.querySelector("#agenda .agenda-conteneur");
+
+    const elements = [
+        conteneur.querySelector(".navigation-agenda"),
+        document.getElementById("aujourdhui-agenda"),
+        document.getElementById("message-agenda"),
+        document.getElementById("grille-agenda"),
+        conteneur.querySelector(":scope > .panel"),
+        conteneur.querySelector(".semaine-agenda"),
+        nouveauBandeauAgenda,
+        panneauNotesAgenda
+    ];
+
+    const colonnes = document.createElement("div");
+    colonnes.className = "colonnes-agenda";
+
+    const gauche = document.createElement("div");
+    gauche.className = "colonne-agenda";
+
+    const droite = document.createElement("div");
+    droite.className = "colonne-agenda";
+
+    colonnes.append(gauche, droite);
+
+    const grandEcran =
+        window.matchMedia("(min-width: 1000px)");
+
+    function adapterAgenda() {
+
+        if (grandEcran.matches) {
+
+            conteneur.appendChild(colonnes);
+
+            gauche.append(
+                elements[0],
+                elements[1],
+                elements[2],
+                elements[3],
+                elements[5],
+                elements[6]
+            );
+
+            droite.append(
+                elements[4],
+                elements[7]
+            );
+
+        } else {
+
+            conteneur.append(...elements);
+            colonnes.remove();
+
+        }
+
+    }
+
+    grandEcran.addEventListener("change", adapterAgenda);
+
+    adapterAgenda();
+
+})();
+</script>
 <body>
 
 <header>
