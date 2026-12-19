@@ -301,6 +301,66 @@ input:focus {
         padding: 25px;
     }
 }
+/* AGENDA SUR GRAND ECRAN */
+
+@media (min-width: 1000px) {
+
+    #agenda .agenda-conteneur {
+        max-width: 1300px;
+        display: grid;
+        grid-template-columns:
+            minmax(0, 55fr) minmax(0, 45fr);
+        column-gap: 28px;
+        align-items: start;
+        grid-template-areas:
+            "titre titre"
+            "navigation rendezvous"
+            "aujourdhui rendezvous"
+            "message semaine"
+            "calendrier semaine"
+            "calendrier notes"
+            "calendrier espace";
+        grid-template-rows:
+            auto auto auto auto auto auto 1fr;
+    }
+
+    #agenda .agenda-conteneur > h2 {
+        grid-area: titre;
+    }
+
+    #agenda .navigation-agenda {
+        grid-area: navigation;
+    }
+
+    #agenda #aujourdhui-agenda {
+        grid-area: aujourdhui;
+    }
+
+    #agenda #message-agenda {
+        grid-area: message;
+    }
+
+    #agenda #grille-agenda {
+        grid-area: calendrier;
+    }
+
+    #agenda .agenda-conteneur > .panel {
+        grid-area: rendezvous;
+        min-width: 0;
+    }
+
+    #agenda .semaine-agenda + div {
+        grid-area: semaine;
+        min-width: 0;
+    }
+
+    #agenda .panneau-notes-agenda {
+        grid-area: notes;
+        min-width: 0;
+    }
+
+}
+
 </style>
 </head>
 
