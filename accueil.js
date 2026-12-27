@@ -203,7 +203,7 @@ panneauJournee.innerHTML = `
     <div class="entete-journee">
         <h3>Ma journée</h3>
 
-<a href="https://del02120.github.io/so-miam/"
+<a href="https://del02120.github.io/so-home/"
    target="_blank"
    rel="noopener"
    style="
@@ -216,7 +216,7 @@ panneauJournee.innerHTML = `
       font:bold 14px sans-serif;
       white-space:nowrap;
    ">
-   🧺 So’Miam
+   🏡 So’Home
 </a>
 
         <button
